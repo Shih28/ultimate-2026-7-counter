@@ -169,25 +169,32 @@ export class Stage {
   // ---- home: pull back through the hole of the 6, then hang out with the juggling 67
   initHome() {
     const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const g = c.getContext('2d'); wall(g, 2048, 1024, 11, true);
-    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(3, 3); tex.offset.set(0, 0); tex.anisotropy = 4;
-    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(42, 21), new THREE.MeshBasicMaterial({ map: tex }));
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(5, 5); tex.offset.set(0, 0); tex.anisotropy = 4;
+    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(70, 35), new THREE.MeshBasicMaterial({ map: tex }));
     const b = document.createElement('canvas'); b.width = b.height = 1024; splat(b.getContext('2d'), 512, 512, 1024, C.pink, 2, 0.4); const bt = new THREE.CanvasTexture(b);
     const blot = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), new THREE.MeshBasicMaterial({ map: bt, transparent: true })); blot.position.set(0, 0, 0.02); this.wall.add(blot); this.scene.add(this.wall);
   }
   /** a: seconds since entry; scroll: pages scrolled; px,py: pointer -1..1; dive: 0..1 leaving; rect: where the 67 sits. */
   home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat }) {
     if (!this.wall) this.initHome(); this.hide(); this.wall.visible = true; this.wall.position.set(0, 0, -1.7);
-    const v = { x: 0, y: H / 2 - rect.y, w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
-    const D = Math.max(3.25 / (2 * TAN * (rect.h / H)), 3.5 / (2 * TAN * (Math.min(W, H * 1.5) / H)));
-    const swing = calm ? 0.35 : Math.sin(t * beat), y6 = -swing * 0.22, y7 = swing * 0.22, X = 0.68, hop = poke * Math.sin(poke * Math.PI);
-    const spin6 = outCubic(poke) * 6.283 * (poke < 1 ? 1 : 0);
-    this.put(this.d.six, -X, 0.32 + y6 + hop * 0.6, 0, 1.12, { ry: 0.22 + spin6 + swing * 0.12, rz: 0.06 + swing * 0.07 }); this.put(this.d.seven, X, 0.32 + y7 + hop * 0.6, 0, 1.12, { ry: -0.22 - spin6 + swing * 0.12, rz: -0.06 + swing * 0.07 });
-    this.put(this.gl, -X, -0.72 + y6 * 1.25, 0.05, 1.12, { ry: 0.25, rx: 0.25 }); this.put(this.gr, X, -0.72 + y7 * 1.25, 0.05, 1.12, { ry: Math.PI - 0.25, rx: -0.25 });
+    const s1 = smooth(clamp(scroll)), s2 = smooth(clamp(scroll - 1)), s3 = smooth(clamp(scroll - 2)), s4 = smooth(clamp(scroll - 3)); // four shots down the page
+    const v = { x: 0, y: H / 2 - lerp(rect.y, H * 0.42, s1), w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
+    const D = Math.max(2.9 / (2 * TAN * (rect.h / H)), 3.4 / (2 * TAN * (Math.min(W, H * 1.5) / H)));
+    const amp = 1 + (s2 - s3) * 1.1, swing = (calm ? 0.35 : Math.sin(t * beat)) * amp * (1 - s3), y6 = -swing * 0.22, y7 = swing * 0.22, X = 0.68, hop = poke * Math.sin(poke * Math.PI);
+    const spin6 = poke < 1 ? outCubic(poke) * 6.283 : 0, lift = (s1 - s2) * 0.95, small = 1.12 - (s1 - s2) * 0.3;
+    // shot 4 is scrubbed by the scroll itself: charge, hit, launch
+    const hitK = clamp((scroll - 2.35) / 0.65), charge = clamp(hitK / 0.45), lunge = inCubic(clamp((hitK - 0.45) / 0.12)), fly = clamp((hitK - 0.55) / 0.45), sink = s3 * 2.6;
+    this.put(this.d.six, -X - charge * 0.45 * (1 - lunge) + lunge * 0.75, 0.32 + y6 + hop * 0.6 + lift, 0.02 + lunge * 0.1, small, { ry: 0.22 + spin6 + swing * 0.12 + (1 - s2) * s1 * 0.5, rz: 0.06 + swing * 0.07 + charge * (1 - lunge) * 0.3 - lunge * 0.25 * (1 - fly), sx: 1 + lunge * (1 - fly) * 0.25 });
+    if (fly < 1) this.put(this.d.seven, X + fly * 3.2, 0.32 + y7 + hop * 0.6 + lift + fly * 2.6, fly * 1.5, small, { ry: -0.22 - spin6 + swing * 0.12 + fly * 7, rz: -0.06 + swing * 0.07 - fly * 11 });
+    this.flame(-X - charge * 0.45 * (1 - lunge) + lunge * 0.75, 0.32, 0, 1.12, s3 > 0.5 ? charge * (1 - fly * 0.6) : 0, t);
+    if (fly > 0 && s4 < 1) this.burst(0.05 + fly * 0.9, 0.3, 0.4, 0.1, 2.4, 61);
+    this.put(this.gl, -X, -0.72 + y6 * 1.25 - sink, 0.05, 1.12, { ry: 0.25, rx: 0.25 }); this.put(this.gr, X, -0.72 + y7 * 1.25 - sink, 0.05, 1.12, { ry: Math.PI - 0.25, rx: -0.25 });
     this.blobs.visible = true; const r = rng(5); for (let i = 0; i < 22; i++) { const an = r() * 6.28, rr = 2.1 + r() * 2.6, z = -1.2 + r() * 3.4, s = 0.03 + r() * r() * 0.13, out = 1 - Math.exp(-Math.max(0, a - 0.9) * 3); this.inst(this.blobs, i, Math.cos(an) * rr * out, Math.sin(an) * rr * 0.62 * out + (calm ? 0 : Math.sin(t * (0.5 + r()) + i) * 0.12), z, s * out, s * out, s * out); } this.blobs.instanceMatrix.needsUpdate = true;
     // Camera
     const hole = V(-X + 0.02, 0.32 + y6 - 0.22, 0); let c;
-    const p1 = smooth(clamp(scroll)), p2 = smooth(clamp(scroll - 1));
-    const rest = { az: px * 0.24 + (calm ? 0 : Math.sin(t * 0.5) * 0.09) - p1 * 1.05 + p2 * 0.5, el: -py * 0.12 + 0.03 + p1 * 0.42 - p2 * 0.2, dist: D * (1 - p1 * 0.12 + p2 * 0.5), x: p1 * 0.4, y: p2 * 1.4, z: 0, roll: p1 * -0.12 + p2 * 0.12 };
+    const S = [[0, 0.03, 1, 0, 0, 0], [-0.62, 0.62, 0.78, 0, -0.15, -0.1], [0.8, -0.14, 0.86, 0, 0, 0.09], [-0.42, -0.06, 0.95, 0.15, 0.2, -0.05], [0, 0.1, 1.25, 0, 5.2, 0]];
+    let q0 = S[0]; [s1, s2, s3, s4].forEach((k, i) => { q0 = q0.map((n, m) => lerp(n, S[i + 1][m], k)); });
+    const rest = { az: q0[0] + px * 0.24 + (calm ? 0 : Math.sin(t * 0.5) * 0.09), el: q0[1] - py * 0.12, dist: D * q0[2], x: q0[3], y: q0[4], z: 0, roll: q0[5] };
     const T1 = 0.7, T2 = 2.0;
     if (calm || a >= T2) c = rest;
     else if (a < T1) { const k = a / T1, q = k * k; c = { az: 0, el: 0, dist: lerp(0.35, 1.9, q), x: hole.x, y: hole.y, z: -1.25, roll: lerp(-1.7, -0.5, q) }; }

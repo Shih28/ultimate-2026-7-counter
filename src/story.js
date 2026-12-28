@@ -21,6 +21,9 @@ export function wrap(g, text, max, lines) {
   return out;
 }
 
+/** Fetch the encoder early, so a flaky network or a new release at midnight cannot break the export. */
+export const warmUp = () => { import('mediabunny').catch(() => {}); if (typeof AudioEncoder === 'undefined') import('@mediabunny/aac-encoder').catch(() => {}); };
+
 /** d: { frames, count, tier:{name,color}, wish, quote, site, playMs } */
 export class Story {
   constructor(d) {
@@ -33,7 +36,7 @@ export class Story {
   }
   async prepare() {
     const text = [this.d.wish, this.d.quote, this.d.tier.name].join('') + '「」';
-    await Promise.all([document.fonts.load(`40px 'Titan One'`), document.fonts.load(`40px 'Sedgwick Ave Display'`), document.fonts.load(`40px 'LXGW Marker Gothic'`, text)]);
+    await Promise.allSettled([document.fonts.load(`40px 'Titan One'`), document.fonts.load(`40px 'Sedgwick Ave Display'`), document.fonts.load(`40px 'LXGW Marker Gothic'`, text)]);
     const bg = (this.bg = canvas(W, H)), g = bg.getContext('2d'); wall(g, W, H, 2027);
     lettering(g, 'ULTIMATE', 330, 262, 92, { fill: [C.yellow, C.orange], halo: C.pink, rot: -0.04 });
     const year = [...'2026'].entries(); for (const [i, ch] of year) digit(g, ch, 640 + i * 66, 250, 92);
@@ -97,7 +100,7 @@ export class Story {
   }
   plate(g, n, tier, scale) { // reads "67 x 142"
     g.save(); g.translate(W / 2, WIN.y + WIN.h + 6); g.scale(scale, scale); g.rotate(-0.025);
-    g.font = `400 190px ${FONT}`; const wide = g.measureText(String(n)).width, x = (wide - 250) / 2 - wide / 2;
+    g.font = `400 190px ${FONT}`; const wide = g.measureText(String(n)).width, x = 125 - wide / 2;
     lettering(g, '67 ×', x - 26, 20, 92, { fill: C.white, align: 'right', depth: 0.06 });
     lettering(g, String(n), x, 0, 190, { fill: tier.color === '#ffffff' ? C.yellow : tier.color, halo: C.pink, align: 'left', depth: 0.06 });
     g.restore();

@@ -1,4 +1,4 @@
-import { C, digit, glove, lettering, splat, wall } from './art.js';
+import { C, digit, lettering, splat, wall } from './art.js';
 import { aura, calm, demoHands, useStage } from './scene.js';
 import { getStage } from './stage3d.js';
 import * as audio from './audio.js';
@@ -9,7 +9,7 @@ import { pop, wipeTo } from './fx.js';
 import { tierFor } from './tiers.js';
 import { CameraError, preload } from './detector.js';
 import { playRound } from './game.js';
-import { Story } from './story.js';
+import { Story, warmUp } from './story.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -24,7 +24,7 @@ function words() {
   document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
   $('lang').textContent = t('lang'); $('lang').lang = lang === 'zh' ? 'en' : 'zh-Hant'; $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn');
   $('nick').placeholder = t('namePh'); $('wish').placeholder = t('wishPh');
-  $('how').replaceChildren(...t('how').map((s, i) => { const li = el('li'), c = el('canvas'); c.dataset.i = i; li.append(c, el('span', '', s)); return li; }));
+  $('how').replaceChildren(...t('how').map((s) => { const li = el('li'); li.append(el('span', '', s)); return li; }));
   countKey = ''; if (last) fillResult(); drawBoard();
 }
 
@@ -43,7 +43,7 @@ addEventListener('deviceorientation', (e) => { if (e.gamma == null) return; ptr.
 function hero3d(ts) {
   const r = $('juggle').getBoundingClientRect(), k = 0.07, sc = scrollY / innerHeight; ptr.sx += (ptr.x - ptr.sx) * k; ptr.sy += (ptr.y - ptr.sy) * k;
   stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { y: r.top + scrollY + r.height / 2, h: r.height }, scroll: sc, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 6.2 });
-  stage.canvas.style.opacity = 1 - Math.min(0.62, Math.max(0, sc - 0.35));
+  stage.canvas.style.opacity = 1 - Math.min(0.45, Math.max(0, sc - 3.2));
   document.body.classList.toggle('entering', ts - born < 1500 && !calm);
 }
 function hero(ts) {
@@ -53,14 +53,6 @@ function hero(ts) {
   splat(g, W / 2, H * 0.52, S * (1 - (1 - inn) ** 3) * (1 + beat + hit * 0.12), C.pink, 2, 0.5 + (calm ? 0 : Math.sin(tt * 0.5) * 0.05));
   g.save(); if (inn < 1) g.translate(0, -((1 - inn) ** 2) * H); demoHands(g, W, H, tt); g.restore();
 }
-function how(ts) {
-  for (const c of $('how').querySelectorAll('canvas')) {
-    if (!inView(c)) continue; const [g, W, H] = fit(c), i = +c.dataset.i, k = ts / 1000, a = calm ? 0.4 : Math.sin(k * 6);
-    if (i === 0) { glove(g, W / 2 - 54, H * 0.55, 96); glove(g, W / 2 + 54, H * 0.55, 96, true); }
-    if (i === 1) { glove(g, W / 2 - 54, H * 0.55 + a * 34, 96); glove(g, W / 2 + 54, H * 0.55 - a * 34, 96, true); }
-    if (i === 2) { const p = calm ? 0.55 : (k * 0.55) % 1, hit = 0.42; const six = p < hit ? W * 0.3 - Math.sin((p / hit) * 3.1) * 20 : W * 0.46; const q = Math.max(0, (p - hit) / (1 - hit)); if (p < hit) aura(g, six, H * 0.55, 96, p / hit, k); digit(g, '7', W * 0.66 + q * W * 0.5, H * 0.52 - q * H * 0.9, 90, { rot: q * 9 }); digit(g, '6', six, H * 0.52, 100, { rot: p >= hit && p < hit + 0.1 ? 0.3 : -0.08 }); }
-  }
-}
 function resultNumber(ts) {
   const c = $('resCount'); if (!last || !inView(c)) return; const [g, W, H] = fit(c), k = Math.min(1, (ts - resAt) / 900), n = Math.round(last.count * (1 - (1 - k) ** 3)), col = tierOf().color === '#ffffff' ? C.yellow : tierOf().color;
   if (k < 1 && n !== resultNumber.n) { resultNumber.n = n; if (n % 3 === 0) audio.play('tick', false); }
@@ -69,7 +61,7 @@ function resultNumber(ts) {
   lettering(g, String(n), W / 2, H * 0.5, H * 0.72, { fill: col === C.pink ? C.yellow : col, scale: 1 + slam * 0.25, rot: -0.03, max: W * 0.8 });
 }
 const tick = (ts) => {
-  if (screen === 'home') { hero(ts); how(ts); countdown(); } else if (screen === 'result') resultNumber(ts); else if (screen === 'story' && !$('making').hidden) makingArt(ts);
+  if (screen === 'home') { hero(ts); countdown(); } else if (screen === 'result') resultNumber(ts); else if (screen === 'story' && !$('making').hidden) makingArt(ts);
   toast(); requestAnimationFrame(tick);
 };
 
@@ -109,14 +101,14 @@ function drawBoard() {
 // ------------------------------------------------------------ playing
 const tierOf = () => last.tier;
 async function go(kind) {
-  audio.unlock(); if (screen === 'home' && stage && !calm) { diveAt = performance.now(); audio.play('whoosh', 0.45); await new Promise((r) => setTimeout(r, 300)); } await show('game'); $('camErr').hidden = true;
+  audio.unlock(); warmUp(); if (screen === 'home' && stage && !calm) { diveAt = performance.now(); audio.play('whoosh', 0.45); await new Promise((r) => setTimeout(r, 300)); } await show('game'); $('camErr').hidden = true;
   const live = kind === 'live', { target } = season(); let round = null, stop = false;
   if (live) (async () => { while (!round && !stop && now() < target - 3500) { try { const r = await api.startRound(target); if (r.ok) round = r.round; } catch { /* retry */ } if (!round) await new Promise((r) => setTimeout(r, 3000 + Math.random() * 3000)); } })();
   try {
     const res = await playRound({ live, target, playMs: kind === 'sprint' ? 10000 : ROUND_MS });
     stop = true;
     if (!res) return show('home');
-    window.__last = { c: res.count, n: res.frames.length, times: res.times.length }; last = { ...res, round, tier: tierFor(res.count, res.seconds) }; myRow = null; fillResult(true);
+    last = { ...res, round, tier: tierFor(res.count, res.seconds) }; myRow = null; fillResult(true);
     await show('result'); resAt = performance.now(); audio.play('hit', 0.6);
   } catch (e) {
     stop = true; console.error(e); const kindOf = e instanceof CameraError ? e.kind : 'load';

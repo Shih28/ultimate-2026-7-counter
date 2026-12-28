@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-artifact
+.wrangler
+.dev.vars
+public/mediapipe/*.wasm
+public/mediapipe/*.js
+public/aac-worker.js

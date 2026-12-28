@@ -89,7 +89,7 @@ export class Board extends DurableObject {
     const name = cleanName(body.name);
     if (!name) return { ok: false, error: 'name_empty' };
     if (isBadName(name)) return { ok: false, error: 'name_bad' };
-    const why = checkScore({ count: body.count, times: body.times, startedAt: round.started, target: round.target });
+    const why = checkScore({ count: body.count, times: body.times });
     if (why) return { ok: false, error: 'score', why };
     this.sql.exec('UPDATE rounds SET used = 1 WHERE id = ?', round.id);
     const year = new Date(round.target + 86400000).getUTCFullYear();

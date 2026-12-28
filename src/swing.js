@@ -7,7 +7,7 @@ const MIN_SHARE = 0.18;         // each hand must do at least this share of the 
 
 export class SwingCounter {
   constructor() { this.count = 0; this.times = []; this.reset(); }
-  reset() { this.dir = 0; this.ext = null; this.last = -1e9; }
+  reset() { this.dir = 0; this.ext = this.from = null; this.pending = false; this.last = -1e9; }
 
   /** l, r: hand heights in shoulder widths (up = larger). Returns true when a swap is counted. */
   push(l, r, t) {
@@ -21,17 +21,13 @@ export class SwingCounter {
       else if (this.hi.d - p.d >= MIN_SWING) { this.dir = -1; this.ext = p; }
       return false;
     }
-    if ((p.d - this.ext.d) * this.dir >= 0) { this.ext = p; return false; }
-    const move = Math.abs(p.d - this.ext.d);
-    if (move < MIN_SWING || t - this.last < MIN_GAP_MS) return false;
-    const ml = p.l - this.ext.l, mr = p.r - this.ext.r;
-    const bothHands = ml * mr < 0 && Math.min(Math.abs(ml), Math.abs(mr)) >= MIN_SHARE * move;
-    this.dir = -this.dir;
-    this.ext = p;
-    if (!bothHands) return false;
-    this.last = t;
-    this.count++;
-    this.times.push(t);
+    if ((p.d - this.ext.d) * this.dir >= 0) this.ext = p; // still travelling the same way
+    else if (Math.abs(p.d - this.ext.d) >= MIN_SWING) { this.from = this.ext; this.dir = -this.dir; this.ext = p; this.pending = true; }
+    if (!this.pending || t - this.last < MIN_GAP_MS) return false;
+    // One hand often trails the other, so wait for it until the swing turns round.
+    const move = Math.abs(p.d - this.from.d), ml = p.l - this.from.l, mr = p.r - this.from.r;
+    if (move < MIN_SWING || ml * mr >= 0 || Math.min(Math.abs(ml), Math.abs(mr)) < MIN_SHARE * move) return false;
+    this.pending = false; this.last = t; this.count++; this.times.push(t);
     return true;
   }
 }

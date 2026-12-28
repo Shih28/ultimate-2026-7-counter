@@ -1,12 +1,13 @@
 // Renders the 1080x1920 Instagram Story video on the device.
-import { C, FONT, digit, lettering, wall } from './art.js';
-import { finaleBack, finaleFront, handDigits } from './scene.js';
+import { C, FONT, grade, lettering, wall } from './art.js';
+import { F, finaleBack, finaleFront, handDigits, useStage } from './scene.js';
+import { Stage } from './stage3d.js';
 import { BPM, bar, finaleSound, sfx } from './audio.js';
 import { CROP } from './recorder.js';
 
 const W = 1080, H = 1920, FPS = 30;
 const WIN = { x: 90, y: 330, w: 900, h: Math.round(900 / CROP) };
-const FIN = 7.2, OUT = 3;
+const FIN = 7.2, OUT = 3, SCORE = 5.5; // SCORE: when the count slams in after zero
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 export function wrap(g, text, max, lines) {
@@ -28,7 +29,7 @@ export const warmUp = () => { import('mediabunny').catch(() => {}); if (typeof A
 export class Story {
   constructor(d) {
     this.d = d;
-    const shot = d.frames.filter((f) => f.blob);
+    const shot = d.frames.filter((f) => f.blob || f.flat);
     this.a = shot.filter((f) => f.t < -10000); this.b = shot.filter((f) => f.t >= -10000 && f.t < 0); this.f = shot.filter((f) => f.t >= 0);
     this.ta = Math.min(5, this.a.length / 14); this.tb = this.b.length ? Math.max(1.5, Math.min(4.2, this.b.length / 18)) : 0;
     this.zero = this.ta + this.tb; this.duration = this.zero + FIN + OUT;
@@ -36,23 +37,21 @@ export class Story {
   }
   async prepare() {
     const text = [this.d.wish, this.d.quote, this.d.tier.name].join('') + '「」';
-    await Promise.allSettled([document.fonts.load(`40px 'Titan One'`), document.fonts.load(`40px 'Sedgwick Ave Display'`), document.fonts.load(`40px 'LXGW Marker Gothic'`, text)]);
+    await Promise.allSettled([document.fonts.load(`40px 'Titan One'`), document.fonts.load(`900 40px 'Chiron GoRound TC'`, text)]);
     const bg = (this.bg = canvas(W, H)), g = bg.getContext('2d'); wall(g, W, H, 2027);
-    lettering(g, 'ULTIMATE', 330, 262, 92, { fill: [C.yellow, C.orange], halo: C.pink, rot: -0.04 });
-    const year = [...'2026'].entries(); for (const [i, ch] of year) digit(g, ch, 640 + i * 66, 250, 92);
-    lettering(g, '/', 896, 252, 90, { fill: C.white }); digit(g, '7', 950, 250, 92);
+    lettering(g, 'ULTIMATE 2026/7', W / 2, 270, 74, { fill: C.white, rot: -0.02, depth: 0.05 });
     g.fillStyle = C.yellow; g.save(); g.translate(W / 2, WIN.y + WIN.h / 2); g.rotate(0.012); g.beginPath(); g.roundRect(-WIN.w / 2 - 20, -WIN.h / 2 - 20, WIN.w + 40, WIN.h + 40, 34); g.fill(); g.restore();
     g.fillStyle = C.ink; g.beginPath(); g.roundRect(WIN.x - 12, WIN.y - 12, WIN.w + 24, WIN.h + 24, 26); g.fill();
     this.wishArt = this.makeWish();
+    try { this.stage = new Stage(canvas(16, 16)); } catch { this.stage = null; } // its own renderer, so the page keeps moving
   }
   makeWish() {
-    const c = canvas(W, 400), g = c.getContext('2d'), { tier } = this.d, text = this.d.wish ? `「${this.d.wish}」` : this.d.quote;
-    lettering(g, tier.name, W / 2, 44, 60, { fill: tier.color, depth: 0.05, max: 860 });
-    let size = 80, rows;
-    for (; size > 40; size -= 4) { g.font = `400 ${size}px ${FONT}`; rows = wrap(g, text, 850, 9); if (rows.length * size * 1.28 <= 240) break; }
-    rows = wrap(g, text, 850, Math.max(1, Math.floor(240 / (size * 1.28))));
-    const y0 = 224 - ((rows.length - 1) * size * 1.28) / 2;
-    rows.forEach((r, i) => lettering(g, r, W / 2, y0 + i * size * 1.28, size, { fill: C.white, depth: 0.05 }));
+    const c = canvas(W, 260), g = c.getContext('2d'), text = this.d.wish ? `「${this.d.wish}」` : this.d.quote;
+    let size = 72, rows;
+    for (; size > 38; size -= 4) { g.font = `900 ${size}px ${FONT}`; rows = wrap(g, text, 880, 9); if (rows.length * size * 1.25 <= 190) break; }
+    rows = wrap(g, text, 880, Math.max(1, Math.floor(200 / (size * 1.25))));
+    const y0 = 105 - ((rows.length - 1) * size * 1.25) / 2;
+    rows.forEach((r, i) => lettering(g, r, W / 2, y0 + i * size * 1.25, size, { fill: C.white, depth: 0.05 }));
     return c;
   }
   frameAt(t) { // which stored frame belongs to story time t
@@ -64,7 +63,7 @@ export class Story {
     return hit;
   }
   async image(f) {
-    if (!f) return null;
+    if (!f?.blob) return null;
     if (!this.images.has(f)) {
       if (this.images.size > 4) { const [k, v] = this.images.entries().next().value; v?.close?.(); this.images.delete(k); }
       this.images.set(f, await createImageBitmap(f.blob).catch(() => null));
@@ -72,13 +71,14 @@ export class Story {
     return this.images.get(f);
   }
   async draw(g, t) {
-    const { count, tier } = this.d, f = this.frameAt(t), img = await this.image(f), z = t - this.zero;
+    const { count, tier } = this.d, f = this.frameAt(t), img = await this.image(f), z = t - this.zero, before = useStage(this.stage);
+    try {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(this.bg, 0, 0);
     const pt = (p, dx) => (p ? { x: Math.min(0.94, Math.max(0.06, p.x)) * WIN.w, y: Math.min(0.98, Math.max(0.2, p.y)) * WIN.h } : { x: WIN.w * dx, y: WIN.h * 0.62 });
     const size = Math.min(WIN.w * 0.3, Math.max(WIN.w * 0.17, (f?.size ?? 0.2) * WIN.h));
     g.save(); g.beginPath(); g.roundRect(WIN.x, WIN.y, WIN.w, WIN.h, 18); g.clip();
     g.fillStyle = C.wall; g.fillRect(WIN.x, WIN.y, WIN.w, WIN.h);
-    if (img) g.drawImage(img, WIN.x, WIN.y, WIN.w, WIN.h);
+    if (img) { g.drawImage(img, WIN.x, WIN.y, WIN.w, WIN.h); grade(g, WIN.x, WIN.y, WIN.w, WIN.h, 1 - Math.min(1, Math.max(0, (z - F.go2) / 0.8))); } // full colour is the reward for making it to 2027
     g.translate(WIN.x, WIN.y);
     const ref = this.f[0] ?? f, st = { L: pt(ref?.L, 0.3), R: pt(ref?.R, 0.7), size };
     if (f && ref && f.L && ref.L) { const mid = (f.L.y + f.R.y) / 2; st.bobL = (f.L.y - mid) * 1.6; st.bobR = (f.R.y - mid) * 1.6; }
@@ -89,18 +89,20 @@ export class Story {
     if (z >= 0) { // the finale is allowed to burst out of the frame
       const s = W / WIN.w; g.save(); g.translate(0, WIN.y - (WIN.h * (s - 1)) / 2); g.scale(s, s);
       const wide = (p) => ({ x: (p.x + WIN.x) / s, y: (p.y + (WIN.h * (s - 1)) / 2) / s });
-      finaleFront(g, ft, WIN.w, WIN.h, { ...st, L: wide(st.L), R: wide(st.R), size: size / s, view: { x: 0, y: -(WIN.y - (WIN.h * (s - 1)) / 2) / s, w: W / s, h: H / s } }); g.restore();
+      finaleFront(g, ft, WIN.w, WIN.h, { ...st, words: z < SCORE, L: wide(st.L), R: wide(st.R), size: size / s, view: { x: 0, y: -(WIN.y - (WIN.h * (s - 1)) / 2) / s, w: W / s, h: H / s } }); g.restore();
     }
     const n = z >= 0 ? count : f?.count ?? 0, pop = n !== this.lastCount ? 1.12 : 1; this.lastCount = n;
-    if (z < 0 && f) lettering(g, String(Math.max(0, Math.ceil(-f.t / 1000))), W - 190, WIN.y + 96, 120, { fill: f.t > -10000 ? C.pink : C.white, depth: 0.06 });
-    const end = z > FIN ? Math.min(1, (z - FIN) / 0.25) : 0;
-    this.plate(g, n, tier, pop + end * 0.12 * (1 + Math.sin(z * 8) * 0.2));
-    g.drawImage(this.wishArt, 0, 1444);
-    lettering(g, this.d.site, W / 2, 1868, 36, { fill: C.cyan, depth: 0.05 });
+    if (z < 0 && f) lettering(g, String(Math.max(0, Math.ceil(-f.t / 1000))), W - 180, WIN.y + 90, 110, { fill: f.t > -10000 ? C.pink : C.white, depth: 0.06 });
+    if (z < 0) this.plate(g, n, tier, pop);
+    else if (z > SCORE) { const k = Math.min(1, (z - SCORE) / 0.18), q = z - SCORE - 0.18; this.plate(g, n, tier, (1.7 - 0.7 * k) * 1.25 + (q > 0 ? Math.sin(q * 26) * Math.exp(-q * 7) * 0.2 : 0), k); lettering(g, tier.name, W / 2, WIN.y + WIN.h + 146, 54, { fill: tier.color, depth: 0.05, max: 860, alpha: Math.min(1, Math.max(0, q / 0.2)) }); }
+    g.drawImage(this.wishArt, 0, 1408);
+    lettering(g, this.d.site, W / 2, 1668, 34, { fill: C.cyan, depth: 0.05 });
+    } finally { useStage(before); }
   }
-  plate(g, n, tier, scale) { // reads "67 x 142"
-    g.save(); g.translate(W / 2, WIN.y + WIN.h + 6); g.scale(scale, scale); g.rotate(-0.025);
-    g.font = `400 190px ${FONT}`; const wide = g.measureText(String(n)).width, x = 125 - wide / 2;
+  dispose() { this.stage?.dispose(); this.stage = null; }
+  plate(g, n, tier, scale, alpha = 1) { // reads "67 x 142"
+    g.save(); g.globalAlpha = alpha; g.translate(W / 2, WIN.y + WIN.h); g.scale(scale, scale); g.rotate(-0.025);
+    g.font = `900 190px ${FONT}`; const wide = g.measureText(String(n)).width, x = 125 - wide / 2;
     lettering(g, '67 ×', x - 26, 20, 92, { fill: C.white, align: 'right', depth: 0.06 });
     lettering(g, String(n), x, 0, 190, { fill: tier.color === '#ffffff' ? C.yellow : tier.color, halo: C.pink, align: 'left', depth: 0.06 });
     g.restore();
@@ -111,7 +113,7 @@ export class Story {
     const len = 240 / BPM; // bars end exactly on zero
     for (let i = 0, t = this.zero - len; t > -len; t -= len, i++) if (t >= 0) bar(ac, m, t, BPM, i, i === 0 ? 1 : 0.5); else if (this.zero > 1) for (let b = 0; b < 4; b++) { const k = t + (b * len) / 4; if (k >= 0) sfx.kick(ac, m, k, 0.7); }
     [3, 2, 1].forEach((s) => { const t = this.zero - s * 0.42; if (t > 0) sfx.tick(ac, m, t, s === 1); });
-    finaleSound(ac, m, this.zero);
+    finaleSound(ac, m, this.zero); sfx.hit(ac, m, this.zero + SCORE + 0.16, 0.9); sfx.egg(ac, m, this.zero + SCORE + 0.3);
     for (let i = 2; i < 4; i++) bar(ac, m, this.zero + 3.3 + i * len, BPM, i, 1);
     m.gain.setValueAtTime(0.75, this.duration - 0.8); m.gain.linearRampToValueAtTime(0, this.duration - 0.02);
     return ac.startRendering();

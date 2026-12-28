@@ -14,9 +14,9 @@ import { Story, warmUp } from './story.js';
 const $ = (id) => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const inApp = /Instagram|FBAN|FBAV|Line\/|MicroMessenger|Threads/i.test(navigator.userAgent);
-let screen = 'home', country = null, region = '', last = null, myRow = null, story = null, clip = null, clipUrl = '', job = null;
+let screen = 'home', makeP = 0, country = null, region = '', last = null, myRow = null, story = null, clip = null, clipUrl = '', job = null;
 
-const show = (name) => wipeTo(() => { for (const s of ['home', 'game', 'result', 'story']) $(s).hidden = s !== name; screen = name; $('bar').hidden = name === 'game'; $('three').hidden = name !== 'home'; diveAt = 0; document.body.classList.remove('entering'); scrollTo(0, 0); window.dispatchEvent(new Event('resize')); });
+const show = (name) => wipeTo(() => { for (const s of ['home', 'game', 'result', 'story']) $(s).hidden = s !== name; screen = name; $('bar').hidden = name === 'game'; $('three').hidden = name === 'game'; $('three').style.opacity = ''; shownAt = performance.now(); diveAt = 0; document.body.classList.remove('entering'); scrollTo(0, 0); window.dispatchEvent(new Event('resize')); });
 
 // ------------------------------------------------------------ words
 function words() {
@@ -37,13 +37,13 @@ const inView = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0
 let born = performance.now(), poke = -1e9, resAt = 0;
 
 const stage = getStage(); useStage(stage);
-const ptr = { x: 0, y: 0, sx: 0, sy: 0 }; let diveAt = 0;
+const ptr = { x: 0, y: 0, sx: 0, sy: 0 }; let diveAt = 0, shownAt = 0;
 addEventListener('pointermove', (e) => { ptr.x = (e.clientX / innerWidth) * 2 - 1; ptr.y = (e.clientY / innerHeight) * 2 - 1; });
 addEventListener('deviceorientation', (e) => { if (e.gamma == null) return; ptr.x = Math.max(-1, Math.min(1, e.gamma / 25)); ptr.y = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); });
 function hero3d(ts) {
   const r = $('juggle').getBoundingClientRect(), k = 0.07, sc = scrollY / innerHeight; ptr.sx += (ptr.x - ptr.sx) * k; ptr.sy += (ptr.y - ptr.sy) * k;
-  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { y: r.top + scrollY + r.height / 2, h: r.height }, scroll: sc, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 6.2 });
-  stage.canvas.style.opacity = 1 - Math.min(0.45, Math.max(0, sc - 3.2));
+  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { y: r.top + scrollY + r.height / 2, h: r.height }, scroll: sc, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 6.2, throne: !$('throne').hidden });
+  document.querySelectorAll('.how span').forEach((e, i) => { e.style.opacity = Math.min(1, Math.max(0, 1.6 - Math.abs(sc - i - 1) * 3)); });
   document.body.classList.toggle('entering', ts - born < 1500 && !calm);
 }
 function hero(ts) {
@@ -53,21 +53,33 @@ function hero(ts) {
   splat(g, W / 2, H * 0.52, S * (1 - (1 - inn) ** 3) * (1 + beat + hit * 0.12), C.pink, 2, 0.5 + (calm ? 0 : Math.sin(tt * 0.5) * 0.05));
   g.save(); if (inn < 1) g.translate(0, -((1 - inn) ** 2) * H); demoHands(g, W, H, tt); g.restore();
 }
+function room(kind, ts, box) {
+  if (!stage || stage.lost) return false; ptr.sx += (ptr.x - ptr.sx) * 0.07; ptr.sy += (ptr.y - ptr.sy) * 0.07; const r = box?.getBoundingClientRect();
+  stage.room(kind, (ts - shownAt) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: r && { y: r.top + r.height / 2, h: r.height }, n: last?.count, p: makeP, px: ptr.sx, py: ptr.sy }); return true;
+}
 function resultNumber(ts) {
-  const c = $('resCount'); if (!last || !inView(c)) return; const [g, W, H] = fit(c), k = Math.min(1, (ts - resAt) / 900), n = Math.round(last.count * (1 - (1 - k) ** 3)), col = tierOf().color === '#ffffff' ? C.yellow : tierOf().color;
+  const c = $('resCount'); if (!last) return; if (room('result', ts, c)) return; if (!inView(c)) return; const [g, W, H] = fit(c), k = Math.min(1, (ts - resAt) / 900), n = Math.round(last.count * (1 - (1 - k) ** 3)), col = tierOf().color === '#ffffff' ? C.yellow : tierOf().color;
   if (k < 1 && n !== resultNumber.n) { resultNumber.n = n; if (n % 3 === 0) audio.play('tick', false); }
   const slam = Math.max(0, 1 - Math.abs(ts - resAt - 950) / 160);
   splat(g, W / 2, H / 2, Math.min(W * 1.05, H * 1.75) * (0.75 + 0.25 * k + slam * 0.08), col === C.pink ? C.cyan : C.pink, 1, 0.3);
   lettering(g, String(n), W / 2, H * 0.5, H * 0.72, { fill: col === C.pink ? C.yellow : col, scale: 1 + slam * 0.25, rot: -0.03, max: W * 0.8 });
 }
 const tick = (ts) => {
-  if (screen === 'home') { hero(ts); countdown(); } else if (screen === 'result') resultNumber(ts); else if (screen === 'story' && !$('making').hidden) makingArt(ts);
+  if (screen === 'home') { hero(ts); countdown(); } else if (screen === 'result') resultNumber(ts); else if (screen === 'story') { if (!$('making').hidden) makingArt(ts); else room('ready', ts); }
+  midnight();
   toast(); requestAnimationFrame(tick);
 };
 
 // ------------------------------------------------------------ countdown and doors
 let countKey = '', soonSnooze = 0;
-const liveOpen = () => { const { target } = season(); const left = target - now(); return left <= LOBBY_MS && left > 4000; };
+let ticket = { target: 0, id: null, busy: false, next: 0 };
+function getTicket() { // asked for early and at a random moment, so midnight is not one big stampede
+  const { target } = season(), left = target - now(); if (ticket.target !== target) ticket = { target, id: null, busy: false, next: now() + (left > 180000 ? Math.random() * 25000 : 0) };
+  if (ticket.id || ticket.busy || now() < ticket.next || left > LOBBY_MS || left < 3500) return;
+  const mine = ticket; mine.busy = true;
+  api.startRound(target).then((r) => { if (r.ok) mine.id = r.round; }, () => {}).finally(() => { mine.busy = false; mine.next = now() + 2500 + Math.random() * 2500; });
+}
+const liveOpen = () => { const { target } = season(); const left = target - now(); return left <= LOBBY_MS && left > 0; };
 function countdown() {
   const { year, target } = season(), left = target - now(), p = split(left), years = Math.floor(p.d / 365.25), key = `${p.d}:${p.h}:${p.m}:${p.s}:${liveOpen()}:${lang}`;
   if (key === countKey) return; countKey = key;
@@ -77,7 +89,7 @@ function countdown() {
   parts.forEach(([v, u], i) => { const b = box.children[i].firstChild, s = u === 'd' || u === 'y' ? String(v) : String(v).padStart(2, '0'); box.children[i].lastChild.textContent = t(u); if (b.textContent !== s) { b.textContent = s; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); } });
   const open = liveOpen(); box.classList.toggle('soon', open);
   $('liveBtn').hidden = !open; $('liveBtn').textContent = t('live');
-  const tight = open && left < ROUND_MS + 95000; $('practiceBtn').hidden = $('sprintBtn').hidden = tight;
+  const tight = open && left < ROUND_MS + 95000; $('practiceBtn').hidden = $('sprintBtn').hidden = tight; $('tapBtn').hidden = !noCamera || tight;
   $('sub').textContent = t(open ? 'sub_live' : year === 2027 ? 'sub_wait' : 'sub_after');
 }
 function toast() { const open = liveOpen() && (screen === 'result' || screen === 'story') && now() > soonSnooze; if ($('toast').hidden === open) $('toast').hidden = !open; if (open) { const p = split(season().target - now()), s = t('liveSoon', { t: `${p.m}:${String(p.s).padStart(2, '0')}` }); if ($('toast').textContent !== s) $('toast').textContent = s; } }
@@ -95,30 +107,40 @@ function drawBoard() {
   $('region').parentElement.hidden = boardState === 'off';
   const rows = boardState === 'ok' ? board.rows : [];
   $('rows').replaceChildren(...rows.map((r, i) => { const li = el('li', r.id === myRow ? 'me' : ''); li.style.setProperty('--i', Math.min(i, 14)); li.append(el('span', 'no', i + 1), el('span', 'nm', region === 'ALL' ? `${r.name} · ${regionName(r.region)}` : r.name), el('span', 'ct', r.count)); return li; }));
-  $('boardMsg').textContent = boardState === 'loading' ? t('boardLoading') : boardState === 'off' ? t('boardOff') : rows.length ? '' : t('boardEmpty');
+  $('boardMsg').textContent = boardState === 'loading' ? t('boardLoading') : boardState === 'off' ? t('boardOff') : rows.length ? '' : t('boardEmpty'); $('throne').hidden = boardState !== 'ok' || rows.length > 0 || !stage;
 }
 
 // ------------------------------------------------------------ playing
 const tierOf = () => last.tier;
-async function go(kind) {
-  audio.unlock(); warmUp(); if (screen === 'home' && stage && !calm) { diveAt = performance.now(); audio.play('whoosh', 0.45); await new Promise((r) => setTimeout(r, 300)); } await show('game'); $('camErr').hidden = true;
-  const live = kind === 'live', { target } = season(); let round = null, stop = false;
-  if (live) (async () => { while (!round && !stop && now() < target - 3500) { try { const r = await api.startRound(target); if (r.ok) round = r.round; } catch { /* retry */ } if (!round) await new Promise((r) => setTimeout(r, 3000 + Math.random() * 3000)); } })();
+let playing = false;
+async function go(kind, { mode = 'camera', target = season().target } = {}) {
+  if (playing) return; playing = true;
   try {
-    const res = await playRound({ live, target, playMs: kind === 'sprint' ? 10000 : ROUND_MS });
-    stop = true;
-    if (!res) return show('home');
-    last = { ...res, round, tier: tierFor(res.count, res.seconds) }; myRow = null; fillResult(true);
-    await show('result'); resAt = performance.now(); audio.play('hit', 0.6);
+    audio.unlock(); warmUp();
+    if (screen === 'home' && stage && !calm && mode !== 'watch') { diveAt = performance.now(); audio.play('whoosh', 0.45); await new Promise((r) => setTimeout(r, 300)); }
+    if (screen !== 'game') await show('game'); $('camErr').hidden = true;
+    const live = kind === 'live', gone = live && target - now() < 4000; if (gone) mode = 'watch'; // too late to play, never too late for the finale
+    if (gone) await new Promise((r) => setTimeout(r, Math.max(0, target - now())));
+    const mine = ticket, res = await playRound({ mode, live, target, playMs: kind === 'sprint' ? 10000 : ROUND_MS });
+    if (!res || res.watched) return void show('home');
+    last = { ...res, round: live && mode === 'camera' && mine.target === target ? mine.id : null, tier: tierFor(res.count, res.seconds) }; myRow = null; fillResult(true);
+    await show('result'); audio.play('hit', 0.6);
   } catch (e) {
-    stop = true; console.error(e); const kindOf = e instanceof CameraError ? e.kind : 'load';
-    $('camMsg').textContent = `${t(`cam_${kindOf}`)}${inApp ? ` ${t('inapp')}` : ''}`; $('camErr').hidden = false; $('camRetry').onclick = () => go(kind);
-  }
+    console.error(e); const why = e instanceof CameraError ? e.kind : 'load';
+    $('camMsg').textContent = `${t(`cam_${why}`)}${inApp ? ` ${t('inapp')}` : ''}`; $('camErr').hidden = false;
+    $('camRetry').onclick = () => go(kind, { target }); $('camTap').onclick = () => go(kind, { target, mode: 'tap' }); noCamera = true; countKey = '';
+  } finally { playing = false; }
+}
+let noCamera = false, seenYear = 0;
+/** Anyone still on the site at zero gets the finale, playing or not. */
+function midnight() {
+  const { target } = season(); if (liveOpen()) getTicket();
+  if (target - now() < 1200 && seenYear !== target) { seenYear = target; if (!playing && screen === 'home') go('live', { target, mode: 'watch' }); }
 }
 function fillResult(fresh = false) {
   const [name, quote] = last.tier[lang]; $('resTier').textContent = name; $('resTier').style.setProperty('--c', last.tier.color); $('resQuote').textContent = quote;
-  if (fresh) { $('nameForm').hidden = !last.live; $('nameMsg').textContent = ''; $('nick').value = store.get('nick') ?? ''; $('nick').disabled = $('nameGo').disabled = false; $('resTier').style.animation = 'none'; void $('resTier').offsetWidth; $('resTier').style.animation = ''; }
-  $('resNote').textContent = last.live ? '' : t('resultPractice');
+  if (fresh) { $('nameForm').hidden = !last.live || last.mode !== 'camera'; $('resCount').setAttribute('aria-label', String(last.count)); stage?.canvas && (shownAt = performance.now()); $('nameMsg').textContent = ''; $('nick').value = store.get('nick') ?? ''; $('nick').disabled = $('nameGo').disabled = false; $('resTier').style.animation = 'none'; void $('resTier').offsetWidth; $('resTier').style.animation = ''; }
+  $('resNote').textContent = last.mode === 'tap' ? t('tapNote') : last.live ? '' : t('resultPractice');
 }
 $('nameForm').onsubmit = async (e) => {
   e.preventDefault(); const name = $('nick').value.trim(), msg = $('nameMsg'); if (!name) { msg.textContent = t('err_name_empty'); return; }
@@ -133,11 +155,11 @@ $('nameForm').onsubmit = async (e) => {
 };
 
 // ------------------------------------------------------------ story
-let makeP = 0;
-function makingArt(ts) { const [g, W, H] = fit($('makeArt')), k = ts / 1000, p = makeP; splat(g, W / 2, H / 2, H * 1.05, C.cyan, 0, calm ? 0 : k * 0.3); aura(g, W / 2, H / 2, H * 0.5, Math.max(0.1, p), k); digit(g, '6', W / 2 + (calm ? 0 : Math.sin(k * 50) * p * 4), H / 2, H * 0.55 * (1 + p * 0.15), { rot: calm ? 0 : Math.sin(k * 5) * 0.2 }); }
+let madeAt = 0;
+function makingArt(ts) { if (ts - madeAt < 45) return; madeAt = ts; if (room('making', ts, $('makeArt'))) return; const [g, W, H] = fit($('makeArt')), k = ts / 1000, p = makeP; splat(g, W / 2, H / 2, H * 1.05, C.cyan, 0, calm ? 0 : k * 0.3); aura(g, W / 2, H / 2, H * 0.5, Math.max(0.1, p), k); digit(g, '6', W / 2 + (calm ? 0 : Math.sin(k * 50) * p * 4), H / 2, H * 0.55 * (1 + p * 0.15), { rot: calm ? 0 : Math.sin(k * 5) * 0.2 }); }
 $('wishForm').onsubmit = (e) => { e.preventDefault(); $('wish').blur(); makeStory(); };
 async function makeStory() {
-  job?.abort(); const me = (job = new AbortController()); makeP = 0; $('makeBar').style.width = '0'; clip = null; audio.stopBeat();
+  story?.dispose(); job?.abort(); const me = (job = new AbortController()); makeP = 0; $('makeBar').style.width = '0'; clip = null; audio.stopBeat();
   $('making').hidden = false; $('ready').hidden = true; await show('story');
   const lines = t('making'); let i = 0; $('makeText').textContent = lines[0]; const id = setInterval(() => { $('makeText').textContent = lines[++i % lines.length]; }, 1800);
   const [name, quote] = last.tier[lang];
@@ -170,7 +192,7 @@ $('camCopy').onclick = async () => { try { await navigator.clipboard.writeText(l
 $('toast').onclick = () => { job?.abort(); $('clip').pause(); go('live'); };
 
 // ------------------------------------------------------------ wiring
-$('liveBtn').onclick = () => go('live'); $('practiceBtn').onclick = () => go('practice'); $('sprintBtn').onclick = () => go('sprint');
+$('liveBtn').onclick = () => go('live'); $('practiceBtn').onclick = () => go('practice'); $('sprintBtn').onclick = () => go('sprint'); $('tapBtn').onclick = () => go('practice', { mode: 'tap' });
 $('lang').onclick = () => { setLang(lang === 'zh' ? 'en' : 'zh'); words(); };
 $('sound').onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); store.set('muted', audio.muted ? '1' : ''); $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn'); audio.play('spray'); };
 $('region').onchange = (e) => loadBoard(e.target.value);
@@ -182,5 +204,5 @@ async function sync() { const a = Date.now(); try { const r = await api.getTime(
 paintWall(); words(); requestAnimationFrame(tick);
 sync().then(() => loadBoard('')); setInterval(sync, 5 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-Promise.all([document.fonts.load("40px 'Titan One'"), document.fonts.load("40px 'LXGW Marker Gothic'", '新')]);
+Promise.all([document.fonts.load("40px 'Titan One'"), document.fonts.load("900 40px 'Chiron GoRound TC'", '新')]);
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1500)))(() => preload().catch(() => {}));

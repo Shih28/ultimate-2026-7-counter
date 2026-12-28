@@ -1,5 +1,5 @@
 // Keeps small JPEG frames in memory for the story video. Sparse early on, dense near zero.
-export const CROP = 0.88; // width / height of the story window
+export const CROP = 1; // width / height of the story window
 const H = 640, W = Math.round(H * CROP);
 export class Recorder {
   constructor(video, playMs) { this.video = video; this.playMs = playMs; this.frames = []; this.next = -Infinity; this.pending = 0; this.c = document.createElement('canvas'); this.c.width = W; this.c.height = H; this.g = this.c.getContext('2d', { alpha: false }); this.center = null; }
@@ -13,7 +13,9 @@ export class Recorder {
   }
   /** t: ms relative to zero (negative while playing). */
   tick(t, info) {
-    if (t < this.next || this.pending > 3 || this.video.readyState < 2) return;
+    if (t < this.next) return;
+    if (info.flat) { this.next = t + (t < -10000 ? Math.max(100, (this.playMs - 10000) / 125) : t < -60 ? 100 : 48); this.frames.push({ t, ...info }); return; } // finger mode has no footage
+    if (this.pending > 3 || this.video.readyState < 2) return;
     this.next = t + (t < -10000 ? Math.max(100, (this.playMs - 10000) / 125) : t < -60 ? 100 : 48);
     const k = this.crop(info.body), v = this.video, vw = v.videoWidth, vh = v.videoHeight, g = this.g;
     g.setTransform(-1, 0, 0, 1, W, 0); g.drawImage(v, (1 - k.x - k.w) * vw, k.y * vh, k.w * vw, k.h * vh, 0, 0, W, H);

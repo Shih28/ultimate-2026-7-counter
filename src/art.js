@@ -1,7 +1,7 @@
 // All artwork is drawn here from code: bubble-letter digits, gloved hands, paint and the wall.
 export const C = { ink: '#0b0912', wall: '#15121f', white: '#ffffff', pink: '#ff2d87', cyan: '#1fd5ff', yellow: '#ffd91a', lime: '#a8ff2a', orange: '#ff7a1a', red: '#ff2b3d', blue: '#2b5cff' };
-export const FONT = "'Titan One','LXGW Marker Gothic','PingFang TC','Noto Sans TC',sans-serif";
-export const TAG = "'Sedgwick Ave Display','LXGW Marker Gothic','PingFang TC',cursive";
+export const FONT = "'Titan One','Chiron GoRound TC','PingFang TC','Noto Sans TC',sans-serif";
+export const TAG = "'Sedgwick Ave Display','Chiron GoRound TC','PingFang TC',cursive";
 
 const make = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
 export const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -13,14 +13,17 @@ export const LINES = {
   2: 'M22 46 C22 14 80 14 78 46 C76 70 34 88 24 114 L80 114',
   6: 'M74 24 C42 28 20 56 21 88 C22 126 80 126 80 90 C80 58 34 58 23 84',
   7: 'M20 26 L80 26 C66 52 52 82 47 116',
+  1: 'M34 40 L54 25 L54 116', 3: 'M24 38 C32 14 78 18 74 46 C72 62 56 66 46 67 C62 66 82 74 79 94 C75 124 30 122 22 98', 4: 'M60 116 L60 24 L20 88 L82 88',
+  5: 'M76 25 L34 25 L29 64 C46 50 80 60 79 88 C78 122 32 122 22 100', 8: 'M50 68 C20 62 22 24 50 24 C78 24 80 62 50 68 C14 76 16 116 50 116 C84 116 86 76 50 68 Z', 9: 'M77 56 C77 82 22 84 21 52 C20 14 79 14 79 52 C80 84 60 112 28 116',
 };
+export const GOLD = { fill: ['#fff6b0', C.yellow, C.orange], rim: '#b34700', halo: C.pink };
 export const LOOK = {
   6: { fill: [C.yellow, C.orange, C.pink], rim: '#c4004f', halo: C.cyan },
   7: { fill: ['#7af0ff', C.cyan, C.blue], rim: '#1430a8', halo: C.yellow },
   0: { fill: ['#e6ff5c', C.lime, '#1fbf62'], rim: '#0c7a45', halo: C.pink },
   2: { fill: ['#e6ff5c', C.lime, '#1fbf62'], rim: '#0c7a45', halo: C.pink },
 };
-export const DRIPS = { 6: [[30, 112, 22], [66, 113, 34]], 7: [[47, 118, 26]], 0: [[38, 114, 28], [62, 114, 16]], 2: [[34, 114, 20], [70, 114, 32]] };
+export const DRIPS = { 1: [], 3: [], 4: [], 5: [], 8: [], 9: [], 6: [[30, 112, 22], [66, 113, 34]], 7: [[47, 118, 26]], 0: [[38, 114, 28], [62, 114, 16]], 2: [[34, 114, 20], [70, 114, 32]] };
 
 const S = 4, PAD = 46; // sprite scale and padding in box units
 const sprites = {};
@@ -94,10 +97,18 @@ export function splat(g, x, y, size, color, k = 0, rot = 0, alpha = 1) {
   g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha *= alpha; g.drawImage(splatSprite(color, k % 4), -size / 2, -size / 2, size, size); g.restore();
 }
 
+/** Night grade: pulls the room back so the paint pops. k 1 = full grade, 0 = untouched. */
+export function grade(g, x, y, w, h, k = 1) {
+  if (k <= 0) return; g.save();
+  g.globalCompositeOperation = 'saturation'; g.globalAlpha = 0.5 * k; g.fillStyle = '#808080'; g.fillRect(x, y, w, h);
+  g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.62 * k; const gr = g.createRadialGradient(x + w / 2, y + h * 0.42, h * 0.12, x + w / 2, y + h * 0.42, Math.hypot(w, h) * 0.6); gr.addColorStop(0, '#b8aef0'); gr.addColorStop(1, '#24135c'); g.fillStyle = gr; g.fillRect(x, y, w, h);
+  g.restore();
+}
+
 /** Outlined lettering with a hard drop shadow. */
 export function lettering(g, text, x, y, size, { fill = C.white, edge = C.ink, halo = null, align = 'center', rot = 0, font = FONT, depth = 0.09, max = 0, alpha = 1, scale = 1 } = {}) {
   g.save(); g.translate(x, y); g.rotate(rot); g.scale(scale, scale); g.globalAlpha *= alpha;
-  g.font = `400 ${size}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = `900 ${size}px ${font}`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
   if (max) { const w = g.measureText(text).width; if (w > max) g.scale(max / w, max / w); }
   const d = size * depth;
   if (halo) { g.strokeStyle = halo; g.lineWidth = size * 0.36; g.strokeText(text, d / 2, d / 2); }
@@ -105,7 +116,6 @@ export function lettering(g, text, x, y, size, { fill = C.white, edge = C.ink, h
   for (let i = 0; i <= 3; i++) g.strokeText(text, (d * i) / 3, (d * i) / 3);
   if (Array.isArray(fill)) { const gr = g.createLinearGradient(0, -size / 2, 0, size / 2); fill.forEach((k, i) => gr.addColorStop(i / (fill.length - 1), k)); fill = gr; }
   g.fillStyle = fill;
-  if (/[\u2e80-\u9fff]/.test(text)) { g.strokeStyle = fill; g.lineWidth = size * 0.045; g.strokeText(text, 0, 0); } // the Chinese face is lighter
   g.fillText(text, 0, 0);
   g.restore();
 }
@@ -128,6 +138,6 @@ export function wall(g, W, H, seed = 67, plain = false) {
   if (plain) { g.restore(); return; }
   for (let i = 0; i < 4; i++) { const edge = r() < 0.5 ? r() * 0.12 : 0.88 + r() * 0.12; splat(g, edge * W, r() * H, m * (0.06 + r() * 0.08), cols[i % 5], i, r() * 6, 0.75); }
   g.globalAlpha = 0.9;
-  for (let i = 0; i < 70; i++) { g.fillStyle = cols[(r() * 5) | 0]; g.beginPath(); g.arc(r() * W, r() * H, r() * r() * bh * 0.2 + 0.8, 0, TAU); g.fill(); }
+  for (let i = 0; i < 18; i++) { g.fillStyle = cols[(r() * 5) | 0]; g.beginPath(); g.arc((r() < 0.5 ? r() * 0.15 : 1 - r() * 0.15) * W, r() * H, r() * r() * bh * 0.2 + 0.8, 0, TAU); g.fill(); }
   g.restore();
 }

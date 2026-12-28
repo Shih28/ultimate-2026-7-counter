@@ -33,6 +33,7 @@
       <button id="liveBtn" class="big hot" hidden></button>
       <button id="practiceBtn" class="big" data-t="practice"></button>
       <button id="sprintBtn" class="link" data-t="sprint"></button>
+      <button id="tapBtn" class="link" data-t="tap" hidden></button>
     </div>
     <p id="sub"></p>
   </section>
@@ -42,6 +43,7 @@
     <p data-t="boardSub"></p>
     <label class="pick"><span class="sr">Region</span><select id="region"></select></label>
     <ol id="rows"></ol>
+    <div id="throne" hidden></div>
     <p id="boardMsg"></p>
   </section>
 </main>
@@ -54,6 +56,7 @@
   <div id="camErr" class="card" hidden>
     <h2 data-t="camTitle"></h2><p id="camMsg"></p>
     <button id="camRetry" class="big" data-t="retry"></button>
+    <button id="camTap" class="link" data-t="tap"></button>
     <button id="camCopy" class="link" data-t="copy"></button>
     <button id="camHome" class="link" data-t="home"></button>
   </div>
@@ -63,7 +66,7 @@
   <section class="score">
     <p id="resYear" data-t="newYear"></p>
     <h2 id="resTier"></h2>
-    <canvas id="resCount"></canvas>
+    <canvas id="resCount" role="img"></canvas>
     <p id="resQuote"></p>
   </section>
   <form id="nameForm" hidden>

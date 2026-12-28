@@ -41,4 +41,4 @@ npm test
 | `src/i18n.js`、`src/tiers.js` | 中英文文案、稱號與語錄 |
 | `worker/` | 排行榜 API、防作弊、暱稱過濾 |
 
-字型：Titan One、Sedgwick Ave Display、LXGW Marker Gothic（皆為 SIL OFL 1.1）。偵測模型：MediaPipe Pose Landmarker Lite（Apache 2.0）。
+字型：Titan One、Sedgwick Ave Display、Chiron GoRound TC（皆為 SIL OFL 1.1）。偵測模型：MediaPipe Pose Landmarker Lite（Apache 2.0）。

@@ -14,7 +14,7 @@ export const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-re
 
 let stage = null;
 /** Plugs in the 3D stage; without it everything falls back to flat drawing. */
-export const useStage = (s) => { stage = s; };
+export const useStage = (s) => { const was = stage; stage = s; return was; };
 
 /** The 6's power-up ring. e: 0..1 */
 export function aura(g, x, y, size, e, t) {
@@ -39,8 +39,8 @@ export function aura(g, x, y, size, e, t) {
 
 /** 6 and 7 riding the player's hands. size = digit height. */
 export function handDigits(g, L, R, size, { energy = 0, t = 0, pulse = 0, spin = [0, 0], W = 0, H = 0, view }) {
-  aura(g, L.x, L.y - size * 0.5, size, energy, t);
   if (stage && W) { stage.hands(L, R, size, W, H, { energy, t, pulse, spin, view }); return stage.blit(g, W, H, view); }
+  aura(g, L.x, L.y - size * 0.5, size, energy, t);
   const k = 1 + pulse * 0.16, shake = calm ? 0 : energy > 0.7 ? Math.sin(t * 70) * size * 0.012 : 0;
   digit(g, '7', R.x, R.y - size * 0.55, size * k, { rot: 0.08 + pulse * 0.06 });
   digit(g, '6', L.x + shake, L.y - size * 0.55, size * k * (1 + energy * 0.14), { rot: -0.08 - pulse * 0.06 });
@@ -99,12 +99,13 @@ export function finaleBack(g, t, W, H, st) {
     const s = stage ? eye : slot(3); g.fillStyle = calm ? C.ink : C.white; g.fillRect(0, 0, W, H); burstLines(g, s.x, s.y, W, H, calm ? C.wall : t < F.hit2 + 0.12 ? C.ink : C.pink, 60, D * 0.8, 9);
   } else {
     const k = outCubic(seg(t, F.go2, F.go2 + 0.6));
-    g.fillStyle = `rgba(11,9,18,${lerp(0.85, 0.3, k)})`; g.fillRect(0, 0, W, H);
-    g.save(); g.translate(cx, cy); g.rotate((calm ? 0 : t - F.go2) * 0.12); g.globalAlpha = 0.34 * k; const n = 20, RR = Math.hypot(W, H);
-    for (let i = 0; i < n; i++) { g.fillStyle = [C.pink, C.blue, C.orange, C.cyan][i % 4]; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, RR, (i / n) * TAU, ((i + 0.5) / n) * TAU); g.fill(); }
+    g.fillStyle = `rgba(11,9,18,${lerp(0.85, 0.42, k)})`; g.fillRect(0, 0, W, H);
+    // One picture: a cyan bang behind the 7. Everything else stays quiet.
+    const at = { x: slot(3).x + D * 0.1, y: cy };
+    g.save(); g.translate(at.x, at.y); g.rotate((calm ? 0 : t - F.go2) * 0.1); g.globalAlpha = 0.22 * k; g.fillStyle = C.blue; const RR = Math.hypot(W, H) * 1.3;
+    for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, RR, (i / 12) * TAU, ((i + 0.5) / 12) * TAU); g.fill(); }
     g.restore();
-    const r = rng(27), cols = [C.pink, C.cyan, C.yellow, C.lime, C.orange];
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + r(), at = F.go2 + r() * 0.55, p = seg(t, at, at + 0.12), d = 0.34 + r() * 0.2; if (p > 0) splat(g, cx + Math.cos(a) * W * d, cy + Math.sin(a) * H * d, D * (0.7 + r() * 0.8) * outBack(p), cols[i % 5], i, r() * 6, 0.95); }
+    for (const [dx, dy, s, c, kind, d] of [[0, 0, 2.9, C.blue, 2, 0], [0.72, -0.95, 0.75, C.yellow, 1, 0.1], [-0.62, 0.98, 0.5, C.yellow, 3, 0.18]]) { const p = seg(t, F.go2 + d, F.go2 + d + 0.14); if (p > 0) splat(g, at.x + dx * D, at.y + dy * D, D * s * outBack(p), c, kind, 0.6); }
   }
   g.restore();
 }
@@ -127,7 +128,7 @@ export function finaleFront(g, t, W, H, st) {
   const bob = seg(t, F.text, F.text + 0.5), bL = clamp((st.bobL ?? 0) * D, -D * 0.3, D * 0.3) * bob, bR = clamp((st.bobR ?? 0) * D, -D * 0.3, D * 0.3) * bob;
   const [qx, qy] = shakeAt(t, D);
   g.save(); g.translate(qx, qy);
-  if (stage) { stage.finale(t, W, H, { ...st, bobL: (st.bobL ?? 0) * bob, bobR: (st.bobR ?? 0) * bob }); stage.blit(g, W, H, st.view); words2d(g, t, W, cx, cy, D); g.restore(); return; }
+  if (stage) { stage.finale(t, W, H, { ...st, bobL: (st.bobL ?? 0) * bob, bobR: (st.bobR ?? 0) * bob }); stage.blit(g, W, H, st.view); if (st.words !== false || t < F.text) words2d(g, t, W, cx, cy, D); g.restore(); return; }
   const away = Math.sign(R.x - L.x) || 1, back = { x: L.x - away * D * 0.35, y: L.y + D * 0.08 }, contact = { x: R.x - away * D * 0.5, y: R.y };
 
   if (t < F.hit1) { // 6 lets go of the hand, winds up, dashes
@@ -205,7 +206,7 @@ function dust(g, x, y, D, u) {
 
 function words2d(g, t, W, cx, cy, D) {
   const ko = seg(t, F.go1 + 0.02, F.go1 + 0.14);
-  if (ko > 0 && t < F.d1 + 0.1) lettering(g, 'K.O.!', cx, cy + D * 1.25, D * 0.7, { fill: [C.yellow, C.orange], halo: C.pink, rot: -0.08, scale: lerp(2.4, 1, outCubic(ko)), alpha: ko * (1 - seg(t, F.d1, F.d1 + 0.1)) });
+  if (ko > 0 && t < F.d1 - 0.07) lettering(g, 'K.O.!', cx, Math.max(D * 0.62, cy - D * 1.35), D * 0.9, { fill: [C.yellow, C.orange], halo: C.pink, rot: -0.08, scale: lerp(2.4, 1, outCubic(ko)), alpha: ko });
   const k = seg(t, F.text, F.text + 0.22);
-  if (k > 0) lettering(g, 'HAPPY NEW YEAR', cx, cy + D * 1.05, D * 0.38, { fill: [C.white, C.yellow], halo: C.pink, rot: -0.035, scale: lerp(1.8, 1, outCubic(k)), alpha: k, max: W * 0.88 });
+  if (k > 0) lettering(g, 'HAPPY NEW YEAR', cx, cy + D * 1.12, D * 0.38, { fill: [C.white, C.yellow], halo: C.pink, rot: -0.035, scale: lerp(1.8, 1, outCubic(k)), alpha: k, max: W * 0.88 });
 }

@@ -113,7 +113,13 @@ async function loadBoard(r = region) {
   if (boardMode() !== 'king') return drawBoard();
   const target = lastMidnight(); region = r; boardState = 'loading'; boardAt = now(); drawBoard();
   try { const b = await api.getBoard(r, target); if (region !== r || target !== lastMidnight()) return; board = b; region = b.region; boardState = b.open ? 'ok' : 'off'; boardMiss = b.open ? 0 : boardMiss + 1; } catch { boardState = 'off'; boardMiss++; }
+  if (boardState === 'ok') finalPlace(target);
   drawBoard(); if (screen === 'result') fillRank();
+}
+/** The place told right after the round was only the place so far. Below the 67 names shown, ask once more when the count is closed. */
+async function finalPlace(target) {
+  const mine = myEntry(); if (!mine || mine.final || (region === mine.region && board.rows.some((r) => r.id === mine.id))) return;
+  try { const got = await api.getRank(mine.id, target); if (!got) return; keep.set('mine', { ...mine, rank: got.rank, final: true }); if (post?.id === mine.id) post.rank = got.rank; rankText = ''; drawBoard(); } catch { /* the place so far stays; the next refresh asks again */ }
 }
 /** Moves from one face to the next on time, and tries again when the board could not be reached. */
 function boardClock() {

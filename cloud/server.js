@@ -47,13 +47,18 @@ async function add({ year, id, name, region, count: n, s, at }) {
     await firestore(':commit', { writes: [region, 'ALL'].map((r) => ({ update: { name: `${DB}/${list(year, r)}/scores/${id}`, fields: wrap(row) }, currentDocument: { exists: false } })) });
   } catch (e) {
     if (e.status !== 'ALREADY_EXISTS' && e.status !== 'FAILED_PRECONDITION') throw e;
-    mine = open((await firestore(`/${list(year, 'ALL')}/scores/${id}`, null, 'GET')).fields); // sent before: the first score stands
+    mine = await find(year, id); // sent before: the first score stands
   }
   await listRegion(year, region);
-  // The score is safe by now. If counting the others is slow, say so with a null instead of failing the whole post.
-  const [rank, worldRank] = await Promise.all([above(year, mine.region, mine.s), above(year, 'ALL', mine.s)].map((p) => p.then((n) => n + 1, (e) => { console.error(e); return null; })));
-  return { count: mine.count, rank, worldRank };
+  // The score is safe by now. If counting the others is slow, leave the ranks out instead of failing the whole post.
+  return { count: mine.count, rank: null, worldRank: null, ...(await ranks(year, mine).catch((e) => { console.error(e); return {}; })) };
 }
+async function ranks(year, { region, s }) {
+  const [rank, worldRank] = await Promise.all([above(year, region, s), above(year, 'ALL', s)]);
+  return { rank: rank + 1, worldRank: worldRank + 1 };
+}
+const find = (year, id) => firestore(`/${list(year, 'ALL')}/scores/${id}`, null, 'GET').then((d) => open(d.fields), (e) => { if (e.status === 'NOT_FOUND') return null; throw e; });
+async function rankOf(year, id) { const mine = await find(year, id); return mine && { count: mine.count, region: mine.region, ...(await ranks(year, mine)) }; }
 const memo = new Map();
 function cached(key, ms, make) { // one question to the database at a time, however many people ask
   const hit = memo.get(key); if (hit && hit.until > Date.now()) return hit.p;
@@ -69,8 +74,8 @@ const top = (year, region, n) => cached(`t${year}-${region}`, 3000, async () => 
   return { rows: rows.filter((r) => r.document).map(({ document: d }) => { const f = open(d.fields); return { id: d.name.split('/').pop(), name: f.name, count: f.count, region: f.region }; }), regions: all };
 });
 async function remove(year, id) {
-  const doc = await firestore(`/${list(year, 'ALL')}/scores/${id}`, null, 'GET').catch((e) => { if (e.status === 'NOT_FOUND') return null; throw e; });
-  if (doc) await firestore(':commit', { writes: [open(doc.fields).region, 'ALL'].map((r) => ({ delete: `${DB}/${list(year, r)}/scores/${id}` })) });
+  const mine = await find(year, id);
+  if (mine) await firestore(':commit', { writes: [mine.region, 'ALL'].map((r) => ({ delete: `${DB}/${list(year, r)}/scores/${id}` })) });
   memo.clear(); return { ok: true };
 }
 
@@ -81,9 +86,10 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), q = url.searchParams, year = Number(q.get('year')), region = q.get('region') ?? '';
     if (url.pathname === '/') return reply(res, 200, { ok: true, what: '67 leaderboard' });
     if (!KEY || !timingSafeEqual(hash(req.headers['x-board-key'] ?? ''), good)) return reply(res, 401, { error: 'key' });
-    const route = `${req.method} ${url.pathname}`;
+    const route = `${req.method} ${url.pathname}`, id = /^[0-9a-f]{20}$/.test(q.get('id') ?? '') && year > 2000 ? q.get('id') : null;
     if (route === 'GET /top' && /^([A-Z]{2}|ALL)$/.test(region) && year > 2000) return reply(res, 200, await top(year, region, Math.min(100, Number(q.get('n')) || 67)));
-    if (route === 'DELETE /score' && /^[0-9a-f]{20}$/.test(q.get('id') ?? '') && year > 2000) return reply(res, 200, await remove(year, q.get('id')));
+    if (route === 'GET /rank' && id) return reply(res, 200, await rankOf(year, id));
+    if (route === 'DELETE /score' && id) return reply(res, 200, await remove(year, id));
     if (route === 'POST /add') {
       let text = ''; for await (const c of req) { text += c; if (text.length > 4000) return reply(res, 413, { error: 'size' }); }
       const b = JSON.parse(text), ok = [b.year, b.count, b.s, b.at].every(Number.isSafeInteger) && /^[0-9a-f]{20}$/.test(b.id) && /^[A-Z]{2}$/.test(b.region) && typeof b.name === 'string' && b.name && b.name.length <= 48;

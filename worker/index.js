@@ -27,6 +27,7 @@ async function google(env, path, init = {}) {
 const store = (env) => (onGoogle(env) ? {
   add: (e) => google(env, '/add', { method: 'POST', body: JSON.stringify(e) }),
   top: (year, region) => google(env, `/top?year=${year}&region=${region}&n=${TOP}`),
+  rank: (year, id) => google(env, `/rank?year=${year}&id=${id}`),
   remove: (year, id) => google(env, `/score?year=${year}&id=${id}`, { method: 'DELETE' }),
 } : local(env));
 let secret = null; // turns device numbers into public ids
@@ -54,10 +55,14 @@ async function submit(env, body, country, address, test, now) {
   const r = await store(env).add({ year, id, name, region: country, count: body.count, s: sortKey(body.count, body.times), at: now });
   return { ok: true, id, name, region: country, count: r.count, rank: r.rank, worldRank: r.worldRank };
 }
-async function board(env, url, country, now, mode) {
+/** The board year this request may look at, or 0 while the count is still secret. */
+function openYear(url, now, mode) {
+  const target = Number(url.searchParams.get('target')), test = mode ? testOf(url.searchParams.get('test')) : null;
+  return validTarget(target) && revealed(now + (test ?? 0), target) ? yearOf(target) + (test != null ? TEST : 0) : 0;
+}
+async function board(env, url, country, year) {
   const q = url.searchParams.get('region') ?? '', region = q === 'ALL' || /^[A-Z]{2}$/.test(q) ? q : country;
-  const target = Number(url.searchParams.get('target')), test = mode ? testOf(url.searchParams.get('test')) : null, year = validTarget(target) ? yearOf(target) + (test != null ? TEST : 0) : 0;
-  if (!validTarget(target) || !revealed(now + (test ?? 0), target)) return { region, open: false, rows: [], regions: [] };
+  if (!year) return { region, open: false, rows: [], regions: [] };
   const key = `${year}-${region}`, hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.data;
   const got = await store(env).top(year, region), data = { region, open: true, rows: got.rows, regions: got.regions };
@@ -79,7 +84,11 @@ export default {
     try {
       if (!(await calm(req.method === 'GET' ? env.READS : env.WRITES, address))) return json({ ok: false, error: 'busy' }, 429);
       if (route === 'GET /api/time') return json({ now, country });
-      if (route === 'GET /api/board') return json(await board(env, url, country, now, await mayTest(req)));
+      if (route === 'GET /api/board') return json(await board(env, url, country, openYear(url, now, await mayTest(req))));
+      if (route === 'GET /api/rank') { // the final place of someone below the part of the board that is shown
+        const id = url.searchParams.get('id') ?? '', year = openYear(url, now, await mayTest(req));
+        return json({ mine: year && /^[0-9a-f]{20}$/.test(id) ? await store(env).rank(year, id) : null });
+      }
       if (route === 'GET /api/health') { // open this address in a browser to see where the scores go
         const where = onGoogle(env) ? 'google' : 'cloudflare';
         health ??= { at: 0 }; if (Date.now() - health.at > 10000) health = { at: Date.now(), ok: await store(env).top(9027, 'ALL').then(() => true, (e) => { console.error(e); return false; }) };
@@ -124,10 +133,12 @@ export class Board extends DurableObject {
       CREATE INDEX IF NOT EXISTS entries_all ON entries (year, s DESC);
     `);
   }
-  async secret() {
-    let s = await this.ctx.storage.get('secret');
-    if (!s) { s = crypto.randomUUID() + crypto.randomUUID(); await this.ctx.storage.put('secret', s); }
-    return s;
+  secret() {
+    return (this.key ??= (async () => {
+      const old = await this.ctx.storage.get('secret'), s = old ?? crypto.randomUUID() + crypto.randomUUID();
+      if (!old) await this.ctx.storage.put('secret', s);
+      return s;
+    })());
   }
   /** Each address (kept only as a fingerprint) may post for so many devices. Strict, and shared by the whole world. */
   admit(year, address, id, max) {
@@ -137,9 +148,12 @@ export class Board extends DurableObject {
   }
   add({ year, id, name, region, count, s, at }) {
     this.sql.exec('INSERT OR IGNORE INTO entries (year, id, name, count, region, s, at) VALUES (?, ?, ?, ?, ?, ?, ?)', year, id, name, count, region, s, at);
-    const mine = this.sql.exec('SELECT count, region, s FROM entries WHERE year = ? AND id = ?', year, id).one();
+    return this.rank(year, id);
+  }
+  rank(year, id) {
+    const mine = this.sql.exec('SELECT count, region, s FROM entries WHERE year = ? AND id = ?', year, id).toArray()[0]; if (!mine) return null;
     const above = (where, ...args) => this.sql.exec(`SELECT COUNT(*) AS n FROM entries WHERE year = ? AND s > ? ${where}`, year, mine.s, ...args).one().n + 1;
-    return { count: mine.count, rank: above('AND region = ?', mine.region), worldRank: above('') };
+    return { count: mine.count, region: mine.region, rank: above('AND region = ?', mine.region), worldRank: above('') };
   }
   top(year, region) {
     const rows = region === 'ALL'

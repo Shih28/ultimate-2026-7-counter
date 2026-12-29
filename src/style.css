@@ -19,6 +19,12 @@ button,a { touch-action:manipulation; cursor:pointer; }
 .big.hot { background:var(--pink); color:#fff; box-shadow:0 0 0 4px var(--pink), 6px 9px 0 4px #000; animation:throb .6s ease-in-out infinite alternate; }
 .big.small { min-height:56px; font-size:20px; padding:8px 20px; } .big:disabled { opacity:.6; animation:none; }
 @keyframes throb { to { scale:1.035; } }
+/* the New Year door before it opens: same pink, still shuttered */
+.lock { display:flex; align-items:center; gap:14px; text-align:left; min-height:64px; padding:8px 24px 10px 16px; color:#fff; background:repeating-linear-gradient(0deg,#5c1140 0 9px,#430b2f 9px 12px); border:5px solid var(--ink); border-radius:22px; box-shadow:0 0 0 4px var(--pink), 6px 9px 0 4px #000; }
+.lock svg { width:38px; flex:none; transform-origin:50% 20%; animation:dangle 2.6s ease-in-out infinite; } .lock b { display:block; font-weight:400; font-size:24px; line-height:1.2; } .lock small { display:block; font-size:16px; line-height:1.35; color:#ffd9ec; }
+.lock.no { animation:rattle .42s; } .lock.no svg { animation:rattle .42s; }
+@keyframes dangle { 0%,60%,100% { rotate:0deg; } 70% { rotate:-9deg; } 80% { rotate:7deg; } 90% { rotate:-3deg; } }
+@keyframes rattle { 20% { translate:-7px 0; rotate:-2deg; } 45% { translate:6px 0; rotate:2deg; } 70% { translate:-4px 0; rotate:-1deg; } }
 .link { background:none; border:0; min-height:44px; padding:6px 12px; font-size:18px; text-decoration:underline; text-decoration-color:var(--cyan); text-decoration-thickness:4px; text-underline-offset:6px; display:inline-flex; align-items:center; }
 .link:hover { color:var(--cyan); }
 
@@ -35,7 +41,7 @@ h1 span { display:inline-block; animation:drop .5s cubic-bezier(.3,1.7,.5,1) bac
 #count small { display:block; line-height:1.4; font-size:15px; color:#d9d3ea; }
 @keyframes hit { from { transform:translateY(-.22em) scale(1.12,.9); } 40% { transform:scale(.94,1.1); } }
 #count.soon b { color:var(--pink); }
-.cta { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:14px 22px; padding:8px 0 10px; }
+.cta { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:24px 22px; padding:8px 0 10px; }
 #sub { font-size:16px; color:#d9d3ea; }
 .fly { height:100dvh; }
 .board { max-width:640px; margin:auto; min-height:100dvh; padding:76px 18px 40px; text-align:center; }
@@ -76,8 +82,8 @@ input,textarea { width:100%; background:#fff; color:var(--ink); border:0; border
 #toast { position:fixed; z-index:30; bottom:max(16px,env(safe-area-inset-bottom)); left:50%; translate:-50%; width:max-content; max-width:92vw; background:var(--lime); color:var(--ink); border:5px solid var(--ink); border-radius:18px; padding:12px 22px; font-size:18px; animation:throb .5s ease-in-out infinite alternate; }
 @media (max-height:640px) and (min-width:700px) { .hero { padding-top:20px; } }
 /* a phone lying on its side: the 67 on the left, everything to press on the right */
-@media (max-height:480px) and (min-aspect-ratio:14/10) { .hero { grid-template:auto auto 1fr auto / 1fr 1fr; padding:58px 18px 10px; gap:4px 14px; align-items:center; } #juggle { grid-area:1/1/5/2; } .hero > :not(#juggle) { grid-column:2; } h1 { font-size:20px; } .cta { gap:10px 14px; } .cta .big { font-size:20px; min-height:52px; padding:8px 20px 10px; } #count div { font-size:34px; } }
-@media (max-width:400px) { #count:has(div:nth-child(5)) { gap:8px; } #count:has(div:nth-child(5)) div { font-size:27px; } #count:has(div:nth-child(5)) small { font-size:14px; } #nameCard input { font-size:26px; padding-inline:8px; } }
+@media (max-height:480px) and (min-aspect-ratio:14/10) { .hero { grid-template:auto auto 1fr auto / 1fr 1fr; padding:58px 18px 10px; gap:4px 14px; align-items:center; } #juggle { grid-area:1/1/5/2; } .hero > :not(#juggle) { grid-column:2; } h1 { font-size:20px; } .cta { gap:20px 16px; } .cta .big { font-size:20px; min-height:52px; padding:8px 20px 10px; } .lock { min-height:56px; padding:4px 18px 6px 12px; } .lock b { font-size:20px; } #count div { font-size:34px; } }
+@media (max-width:400px) { html[lang=en] :is(.cta .big,.lock b) { font-size:19px; } html[lang=en] .lock small { font-size:15px; } #count:has(div:nth-child(5)) { gap:8px; } #count:has(div:nth-child(5)) div { font-size:27px; } #count:has(div:nth-child(5)) small { font-size:14px; } #nameCard input { font-size:26px; padding-inline:8px; } }
 body:has(#toast:not([hidden])) .screen { padding-bottom:110px; } /* room to scroll the last button clear of it */
 .hero #nameForm { max-width:420px; animation-delay:0s; }
 @media (prefers-reduced-motion:reduce) { *,*::before { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition:none !important; } }

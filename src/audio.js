@@ -45,22 +45,37 @@ export function finaleSound(ac, o, t0) {
 export function endSound(ac, o, t0) { sfx.hit(ac, o, t0, 0.7); [880, 1174.7, 1760].forEach((f, i) => tone(ac, o, t0 + 0.05 + i * 0.09, { f, len: 0.3, peak: 0.14, type: 'square' })); sfx.spray(ac, o, t0 + 0.3); }
 
 let ac = null, master = null, timer = 0, next = 0, n = 0, heatFn = null;
+let pulse = { wall: 0, clock: -1 }; // when the sound clock was last seen moving
 export let muted = false;
-export function unlock() {
-  try {
-    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const c = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.75; master.connect(c); c.connect(ac.destination); }
-    if (ac.state !== 'running') ac.resume();
-  } catch { ac = null; }
+function open() {
+  ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.75;
+  const c = ac.createDynamicsCompressor(); master.connect(c); c.connect(ac.destination); next = 0; pulse = { wall: performance.now(), clock: -1 };
 }
-export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.02); }
-export const play = (name, ...a) => { nudge(); if (ac?.state === 'running') sfx[name](ac, master, ac.currentTime + 0.005, ...a); };
-/** iPhones pause the sound when the camera opens or a call comes in. */
-const nudge = () => { if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); };
-export const playEnd = () => { nudge(); if (ac?.state === 'running') endSound(ac, master, ac.currentTime + 0.01); };
-export const playFinale = () => { nudge(); if (ac?.state === 'running') finaleSound(ac, master, ac.currentTime + 0.01); };
+/** An iPhone treats page sound as ringing, so the silent switch would mute it. A game that was let in "with sound" is playback. */
+function session() { try { if (navigator.audioSession) navigator.audioSession.type = muted ? 'ambient' : 'playback'; } catch { /* older iPhone */ } }
+/** Opening the camera, a call or a locked phone can stop the sound, or leave it "running" with a dead clock. Returns true when it can play. */
+function awake() {
+  if (!ac) return false;
+  if (ac.state !== 'running') { ac.resume().catch(() => {}); return false; }
+  const wall = performance.now();
+  if (ac.currentTime !== pulse.clock) pulse = { wall, clock: ac.currentTime };
+  else if (wall - pulse.wall > 1000) { ac.close().catch(() => {}); open(); return ac.state === 'running'; }
+  return true;
+}
+/** Call from a tap: browsers only start sound then. */
+export function unlock() { try { session(); if (!ac) open(); awake(); } catch (e) { console.warn('no sound', e); ac = null; } }
+export function setMuted(m) { muted = m; session(); if (master) master.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.02); }
+/** Plays now, or a moment later if the sound was still waking up. */
+function sound(make) {
+  if (awake()) return make(ac, master, ac.currentTime + 0.005);
+  const at = performance.now(); ac?.resume().then(() => { if (performance.now() - at < 400) make(ac, master, ac.currentTime + 0.005); }, () => {});
+}
+export const play = (name, ...a) => sound((c, o, t) => sfx[name](c, o, t, ...a));
+export const playEnd = () => sound(endSound);
+export const playFinale = () => sound(finaleSound);
 export function startBeat(getHeat) {
   stopBeat(); if (!ac) return; heatFn = getHeat; n = 0; next = ac.currentTime + 0.05;
-  const run = () => { if (ac.state !== 'running') return nudge(); if (next < ac.currentTime) next = ac.currentTime + 0.05; while (next < ac.currentTime + 0.35) { const h = heatFn(), b = BPM * (h >= 1 ? 1.3 : 1); bar(ac, master, next, b, n++, h); next += 240 / b; } };
+  const run = () => { if (!awake()) return; if (next < ac.currentTime) next = ac.currentTime + 0.05; while (next < ac.currentTime + 0.35) { const h = heatFn(), b = BPM * (h >= 1 ? 1.3 : 1); bar(ac, master, next, b, n++, h); next += 240 / b; } };
   run(); timer = setInterval(run, 100);
 }
 export function stopBeat() { clearInterval(timer); timer = 0; }

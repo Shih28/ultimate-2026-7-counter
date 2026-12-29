@@ -190,7 +190,7 @@ export class Stage {
     const blot = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({ map: bt, transparent: true })); blot.position.set(0, 0, 0.02); this.wall.add(blot); this.scene.add(this.wall);
   }
   /** a: seconds since entry; scroll: pages scrolled; px,py: pointer -1..1; dive: 0..1 leaving; rect: where the 67 sits. */
-  home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat, throne, slide = 0 }) {
+  home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat, throne, slide = 0, nudge = 9 }) {
     if (!this.wall) this.initHome(); this.hide(); this.wall.visible = true; this.wall.position.set(0, 0, -1.7);
     const s1 = smooth(clamp(scroll)), s2 = smooth(clamp(scroll - 1)), s3 = smooth(clamp(scroll - 2)), s4 = smooth(clamp(scroll - 3)); // four shots down the page
     const v = { x: lerp(W / 2 - (rect.x ?? W / 2), 0, s1), y: H / 2 - lerp(rect.y, H * 0.42, s1) + slide, w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
@@ -208,7 +208,7 @@ export class Stage {
     if (s4 < 0.6) this.flame(-X - charge * 0.45 * (1 - lunge) + lunge * 0.7, 0.32, 0, 1.12, s3 > 0.5 ? charge * (1 - fly * 0.6) : 0, t);
     if (fly > 0 && s4 < 0.6) this.burst(fly * 0.9, 0.3, 0.4, 0.1, 2.4, 61);
     if (sink < 4.9) { this.put(this.gl, -X, -0.72 + y6 * 1.25 - sink, 0.05, 1.12, { ry: 0.25, rx: 0.25 }); this.put(this.gr, X, -0.72 + y7 * 1.25 - sink, 0.05, 1.12, { ry: Math.PI - 0.25, rx: -0.25 }); }
-    if (throne && s4 > 0.3) { this.bust(throne, 0, wide ? 6.72 : throne === 'king' ? 6.74 : 6.6, wide ? 0.72 : throne === 'king' ? 0.94 : 0.9, t); }
+    if (throne && s4 > 0.3) { this.bust(throne, 0, wide ? 6.72 : throne === 'king' ? 6.74 : 6.6, wide ? 0.72 : throne === 'king' ? 0.94 : 0.9, t, nudge); }
     this.drift(a, t, 1 - s4);
     // Camera
     const hole = V(-X + 0.02, 0.32 + y6 - 0.22, 0); let c;
@@ -232,17 +232,18 @@ export class Stage {
     for (const [r, m] of [[0.16, toon(look.fill, look.rim)], [0.205, hull(C.ink)], [0.25, hull(look.halo, 0.5)]]) { const d = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), m); d.position.set(0, -0.6, 0.02); g.add(d); }
     this.scene.add(g); return g;
   }
-  bust(kind, x, y, k, t) {
+  bust(kind, x, y, k, t, nudge = 9) {
     const beat = calm ? 0 : Math.sin(t * 5.2), sway = calm ? 0 : Math.sin(t * 1.4); this.crown ??= this.addCrown();
     if (kind === 'king') { // the crown sits on 67 itself, held up by the winner's hands
       const a = beat * 0.07 * k; this.put(this.d.six, x - 0.47 * k, y - 0.02 * k + a, 0, k, { ry: 0.22 + sway * 0.12, rz: 0.1 }); this.put(this.d.seven, x + 0.5 * k, y - 0.02 * k - a, 0, k, { ry: -0.22 + sway * 0.12, rz: -0.1 });
       this.put(this.gl, x - 0.62 * k, y - 0.98 * k + a * 1.2, 0.05, k, { ry: 0.25, rx: 0.25 }); this.put(this.gr, x + 0.62 * k, y - 0.98 * k - a * 1.2, 0.05, k, { ry: Math.PI - 0.25, rx: -0.25 });
       this.put(this.crown, x, y + 0.84 * k + Math.abs(beat) * 0.05 * k, 0.1, 1.5 * k, { ry: sway * 0.5, rz: sway * 0.05, rx: 0.12 }); this.glow(x, y + 0.05 * k, 1.3 * k, 0.5, t); return;
     }
+    const n = nudge / 1.9, sw = n > 0 && n < 1 ? Math.sin(n * Math.PI * 4) * Math.sin(n * Math.PI) ** 0.6 * (calm ? 0.4 : 1) : 0, d = sw * 0.17 * k; // a tap: two easy 67 swings, then still
     const b = (this.nobody ??= this.addNobody()), hup = beat * 0.03 * k; // both hands level, pointing outward and about 18 degrees toward the viewer
-    this.put(b, x, y + 0.08 * k + hup, 0, 1.12 * k, { ry: sway * 0.22, rz: -sway * 0.05 });
-    this.put(this.gl, x - 0.86 * k, y - 0.5 * k + hup, 0.05, 0.95 * k, { ry: Math.PI + 0.32, rx: 0.3 }); this.put(this.gr, x + 0.86 * k, y - 0.5 * k + hup, 0.05, 0.95 * k, { ry: -0.32, rx: 0.3, sz: -1 });
-    this.put(this.crown, x, y + 1.05 * k + sway * 0.05, 0, 1.05 * k, { ry: t * 0.9, rz: sway * 0.1 });
+    this.put(b, x, y + 0.08 * k + hup, 0, 1.12 * k, { ry: sway * 0.22, rz: -sway * 0.05 + sw * 0.13 });
+    this.put(this.gl, x - 0.86 * k, y - 0.5 * k + hup + d, 0.05, 0.95 * k, { ry: Math.PI + 0.32, rx: 0.3 }); this.put(this.gr, x + 0.86 * k, y - 0.5 * k + hup - d, 0.05, 0.95 * k, { ry: -0.32, rx: 0.3, sz: -1 });
+    this.put(this.crown, x - sw * 0.14 * k, y + 1.05 * k + sway * 0.05, 0, 1.05 * k, { ry: t * 0.9, rz: sway * 0.1 + sw * 0.16 });
   }
   addCrown() {
     const g = new THREE.Group(), gold = toon(GOLD.fill, GOLD.rim, -0.15, 0.45);

@@ -38,7 +38,7 @@ let wallKey = '';
 function paintWall() { const k = `${innerWidth}x${Math.round(innerHeight / 120)}`; if (k === wallKey) return; wallKey = k; const c = $('wall'), d = Math.min(1.5, devicePixelRatio || 1); c.width = innerWidth * d; c.height = Math.max(innerHeight, 400) * d; const g = c.getContext('2d'); g.scale(d, d); wall(g, innerWidth, Math.max(innerHeight, 400)); }
 addEventListener('resize', paintWall);
 const inView = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
-let born = performance.now(), poke = -1e9, resAt = 0;
+let born = performance.now(), poke = -1e9, nudge = -1e9, resAt = 0;
 
 const stage = getStage(); useStage(stage);
 const ptr = { x: 0, y: 0, sx: 0, sy: 0 }; let diveAt = 0, shownAt = 0;
@@ -47,7 +47,7 @@ addEventListener('deviceorientation', (e) => { if (e.gamma == null) return; ptr.
 function hero3d(ts) {
   const r = $('juggle').getBoundingClientRect(), k = 0.07, top = $('board').offsetTop, p = scrollY / (top / 2); ptr.sx += (ptr.x - ptr.sx) * k; ptr.sy += (ptr.y - ptr.sy) * k;
   const scroll = p < 1 ? p * 3 : 3 + Math.min(1, p - 1); // one wordless flight, then the board
-  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { x: r.left + r.width / 2, y: r.top + scrollY + r.height / 2, h: r.height, w: innerWidth > innerHeight * 1.4 && innerHeight < 480 ? r.width : innerWidth }, scroll, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 5.2, throne: bust, slide: Math.max(0, scrollY - top) });
+  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { x: r.left + r.width / 2, y: r.top + scrollY + r.height / 2, h: r.height, w: innerWidth > innerHeight * 1.4 && innerHeight < 480 ? r.width : innerWidth }, scroll, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 5.2, throne: bust, nudge: (ts - nudge) / 1000, slide: Math.max(0, scrollY - top) });
   document.body.classList.toggle('entering', ts - born < 1500 && !calm);
 }
 function hero(ts) {
@@ -79,7 +79,7 @@ const tick = (ts) => {
 };
 
 // ------------------------------------------------------------ countdown and doors
-let countKey = '', soonSnooze = 0;
+let countKey = '', soonSnooze = 0, lockSaid = 0, lockN = 0;
 const liveOpen = () => { const { target } = season(); const left = target - now(); return left <= LOBBY_MS && left > 0; };
 /** A live round this device started and lost sight of: a reload, a crash, a stray tap on Quit. */
 const cutOff = () => { const c = keep.get('live'), { target } = season(); return c?.target === target && target - now() < ROUND_MS && target - now() > 4000 ? c : null; };
@@ -93,9 +93,10 @@ function countdown() {
   const over = year !== 2027, back = open && cutOff(), cls = (id, big) => { $(id).className = big ? 'big' : 'link'; };
   box.classList.toggle('soon', open); $('untilLabel').hidden = !over;
   $('liveBtn').hidden = !open; $('liveBtn').textContent = t(back ? 'rejoin' : 'live');
+  $('lockBtn').hidden = open; $('lockName').textContent = t('lockName', { y: `${year - 1}/${year % 10}` }); if (performance.now() > lockSaid) $('lockWhen').textContent = t(over ? 'lockWhen2' : 'lockWhen');
   $('kingBtn').hidden = !over; $('practiceBtn').hidden = tight; $('sprintBtn').hidden = tight || over; $('tapBtn').hidden = !noCamera || tight;
   $('practiceBtn').textContent = t(over ? 'train' : 'practice'); cls('practiceBtn', !open && !over);
-  $('sub').textContent = t(back ? 'sub_rejoin' : open ? 'sub_live' : over ? 'sub_after' : 'sub_wait');
+  $('sub').textContent = back || open ? t(back ? 'sub_rejoin' : 'sub_live') : '';
 }
 let crownSeen = false;
 function toast() {
@@ -263,6 +264,9 @@ $('toast').onclick = () => { if (playing) return; job?.abort(); $('clip').pause(
 
 // ------------------------------------------------------------ wiring
 $('liveBtn').onclick = () => go('live'); $('practiceBtn').onclick = () => go('practice'); $('sprintBtn').onclick = () => go('sprint'); $('tapBtn').onclick = () => go('practice', { mode: 'tap' });
+$('lockBtn').onclick = () => { // still shut: it rattles and says so
+  const says = t(season().year === 2027 ? 'lockSays' : 'lockSays2'), b = $('lockBtn'); lockSaid = performance.now() + 2600; $('lockWhen').textContent = says[lockN++ % says.length]; b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); audio.play('hit', 0.25); setTimeout(() => { countKey = ''; }, 2700);
+};
 $('kingBtn').onclick = () => $('board').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
 $('bSub').onclick = () => { if (boardMode() === 'king' && !board) loadBoard(region); };
 $('lang').onclick = () => { setLang(lang === 'zh' ? 'en' : 'zh'); words(); };
@@ -275,7 +279,8 @@ $('enter').onclick = () => raise(true); $('quiet').onclick = () => raise(false);
 $('sound').onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); store.set('muted', audio.muted ? '1' : ''); $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn'); audio.play('spray'); };
 $('region').onchange = (e) => loadBoard(e.target.value);
 let popN = 0;
-addEventListener('pointerdown', (e) => { if (screen === 'game' || gated) return; audio.unlock(); pop(e.clientX, e.clientY, 110); audio.play('swap', popN++ % 2, popN % 40); if (e.target.id === 'juggle') { poke = performance.now(); audio.play('spray'); } });
+addEventListener('pointerup', () => { if (!gated) audio.unlock(); }); // phones accept the end of a touch, not its start
+addEventListener('pointerdown', (e) => { if (screen === 'game' || gated) return; audio.unlock(); pop(e.clientX, e.clientY, 110); audio.play('swap', popN++ % 2, popN % 40); if (e.target.id === 'juggle') { poke = performance.now(); audio.play('spray'); } else if (scrollY > $('board').offsetTop * 0.7 && !e.target.closest('button,select,#test')) nudge = performance.now(); });
 if (store.get('muted')) audio.setMuted(true);
 
 let syncedAt = 0;

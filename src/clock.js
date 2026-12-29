@@ -2,14 +2,20 @@
 import { shift } from './testmode.js';
 let offset = 0;
 export const now = () => Date.now() + offset + shift;
-let best = Infinity, bestAt = 0, frozen = false;
+let best = Infinity,
+  bestAt = 0,
+  frozen = false;
 /** Keeps the sample with the quickest round trip. Never moves the clock during a round. */
 export function setServerTime(serverMs, sentAt, gotAt) {
   const trip = gotAt - sentAt;
   if (frozen || trip > 1500 || (trip > best * 1.5 && gotAt - bestAt < 20 * 60000)) return;
-  best = trip; bestAt = gotAt; offset = serverMs - (sentAt + gotAt) / 2;
+  best = trip;
+  bestAt = gotAt;
+  offset = serverMs - (sentAt + gotAt) / 2;
 }
-export const freezeClock = (on) => { frozen = on; };
+export const freezeClock = (on) => {
+  frozen = on;
+};
 export const ROUND_MS = 67000;
 export const LOBBY_MS = 30 * 60000;
 export const REVEAL_MS = 180000; // the king is announced this long after midnight
@@ -21,7 +27,10 @@ export function season(t = now()) {
   return { year, target: midnightOf(year) };
 }
 /** The last New Year that has passed here, or 0: whose board to show. */
-export const lastMidnight = (t = now()) => SEASONS.map(midnightOf).filter((m) => t >= m).at(-1) ?? 0;
+export const lastMidnight = (t = now()) =>
+  SEASONS.map(midnightOf)
+    .filter((m) => t >= m)
+    .at(-1) ?? 0;
 export function split(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return { d: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60, s: s % 60 };

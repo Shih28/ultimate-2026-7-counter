@@ -29,7 +29,11 @@ export function checkScore({ count, times }) {
   for (let i = 0; i < count; i++) {
     const t = times[i];
     if (!Number.isFinite(t) || t < -1000 || t > ROUND_MS + 1000) return 'times';
-    if (i) { const g = t - times[i - 1]; if (g < 60) return 'too_fast'; gaps.push(g); }
+    if (i) {
+      const g = t - times[i - 1];
+      if (g < 60) return 'too_fast';
+      gaps.push(g);
+    }
   }
   if (gaps.length >= 20) {
     const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;

@@ -30,7 +30,7 @@
 
 - 密鑰只存在 Cloudflare 和 Cloud Run，不進 repo，也不會送到瀏覽器。
 - 瀏覽器只跟 Worker 說話；Cloud Run 只收帶 `X-Board-Key` 的請求，最多開 3 台，灌爆也有上限。
-- 每個 IP 有連線次數上限，每個 IP 每屆最多 100 個名字；榜單有快取，再多人看也只問資料庫一次。
+- 每個 IP 有連線次數上限，每個 IP 每屆最多 1000 個名字；榜單有快取，再多人看也只問資料庫一次。
 - 鏡頭畫面、影片和願望都不離開裝置。
 
 ## 開發
@@ -40,6 +40,8 @@ npm install
 npm run preview   # http://localhost:8787，用本機的備用榜
 npm test
 ```
+
+`npm test` 會用 160 個已知答案的假玩家核對排行榜。想連 Google 那一邊一起核對，先開 Firestore 模擬器，再加上 `FIRESTORE_EMULATOR_HOST=127.0.0.1:8088`。
 
 **測試模式**：網址後面加 `?test=<代碼>`，可以跳到跨年夜的任何時刻，成績進獨立的測試榜。repo 裡只有代碼的指紋，沒有代碼本身。
 
@@ -52,13 +54,16 @@ npm test
 
 | 位置 | 內容 |
 | --- | --- |
+| `src/main.js`、`src/state.js` | 進場、換畫面、按鈕；整頁共用的狀態 |
+| `src/home.js`、`src/view.js` | 首頁倒數與入口、每一格的畫面 |
+| `src/board.js`、`src/post.js` | 排行榜；自己的成績送出、重試、名次 |
+| `src/share.js`、`src/story.js` | 做限動的畫面、限動影片 |
 | `src/game.js` | 一場遊戲的流程 |
 | `src/detector.js`、`src/swing.js` | 身體偵測、計數規則 |
 | `src/stage3d.js`、`src/scene.js` | 3D 舞台與運鏡、終極動畫時間軸 |
 | `src/art.js`、`src/audio.js` | 用程式畫的美術、用程式合成的音效 |
-| `src/story.js` | 限動影片 |
 | `src/i18n.js`、`src/tiers.js` | 中英文文案、稱號與語錄 |
-| `worker/` | API、場次票券、限流、暱稱過濾、備用榜 |
+| `worker/` | API、規則、限流、暱稱過濾、備用榜 |
 | `cloud/` | Google Cloud 上的排行榜與安裝腳本 |
 | `src/testmode.js`、`src/testpanel.js` | 測試模式 |
 

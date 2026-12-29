@@ -24,7 +24,7 @@ export async function playRound(opts) {
   const mode = opts.mode ?? 'camera', video = $('cam'), cv = $('stage'), g = cv.getContext('2d'), stage = getStage();
   let quit = false, over = false, asked = 0, pulled = false, bail = () => {}, W = 0, H = 0, dpr = 1, cap = 2, lock = null, backdrop = null;
   const size = () => {
-    W = innerWidth; H = innerHeight; dpr = Math.min(cap, devicePixelRatio || 1, Math.max(1, Math.sqrt(2.4e6 / (W * H)))); // big Retina screens: smooth beats sharp
+    W = $('game').clientWidth; H = $('game').clientHeight; dpr = Math.min(cap, devicePixelRatio || 1, Math.max(1, Math.sqrt(2.4e6 / (W * H)))); // big Retina screens: smooth beats sharp
     cv.width = W * dpr; cv.height = H * dpr;
     if (mode !== 'camera') { backdrop = document.createElement('canvas'); backdrop.width = W; backdrop.height = H; wall(backdrop.getContext('2d'), W, H, 7, true); }
   };
@@ -48,7 +48,8 @@ export async function playRound(opts) {
       late.push(setTimeout(() => bail('slow'), 45000)); if (opts.target) late.push(setTimeout(() => { quit = true; bail(); }, Math.max(0, opts.target - now() - 1700))); // never sit on "loading" through midnight
       try { if ((await Promise.race([openCamera(video, given).then(() => ready), stop])) === 'slow') throw new CameraError('load'); } finally { late.forEach(clearTimeout); }
       if (quit) { given.then((s) => s.getTracks().forEach((x) => x.stop()), () => {}); return null; }
-      clearInterval(spin); $('loading').hidden = true;
+      await settle(); if (quit) return null;
+      clearInterval(spin); $('loading').hidden = true; video.classList.add('on');
     }
     stay(); if (quit) return null;
     freezeClock(true);
@@ -56,9 +57,19 @@ export async function playRound(opts) {
   } finally {
     over = true; clearInterval(spin); freezeClock(false); $('loading').hidden = true; for (const id of ['steps', 'nameCard', 'pullCard']) $(id).hidden = true; $('game').classList.remove('steps-on'); removeEventListener('resize', size); document.removeEventListener('visibilitychange', wake);
     if (onTap) { cv.removeEventListener('pointerdown', onTap); removeEventListener('keydown', onKey); }
-    audio.stopBeat(); closeCamera(video); lock?.release().catch(() => {}); if (stage) stage.quality = 1;
+    audio.stopBeat(); video.classList.remove('on'); closeCamera(video); lock?.release().catch(() => {}); if (stage) stage.quality = 1;
   }
 
+  /** Phones first send a sideways picture, then turn it, and the first look for hands stalls the page. Let all of that pass behind the loading text. */
+  async function settle() {
+    const until = performance.now() + 2500; let shape = '', same = 0, looks = 0;
+    stage?.warm();
+    while (!quit && performance.now() < until && (same < 10 || looks < 2)) {
+      await new Promise(requestAnimationFrame); if (video.readyState < 2) continue;
+      const now = `${video.videoWidth}x${video.videoHeight}`; same = now === shape ? same + 1 : 0; shape = now;
+      if (same > 3 && looks < 2) { try { if (detect(video, performance.now())) looks++; } catch { looks = 2; } } // the round itself deals with a broken tracker
+    }
+  }
   function loop() {
     return new Promise((resolve, fail) => {
       const counter = new SwingCounter(), splats = [], times = [], total = opts.playMs, waitLines = t('waitLines'), beats = t('beats');

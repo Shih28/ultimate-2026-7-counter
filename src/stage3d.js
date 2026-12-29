@@ -59,7 +59,7 @@ function gloveMesh() {
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas;
-    const r = (this.r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }));
+    const r = (this.r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setClearColor(0, 0);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(FOV, 1, 0.02, 80); this.lost = false;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
@@ -113,6 +113,8 @@ export class Stage {
     const v = view ?? { x: 0, y: 0, w: W, h: H }, k = (this.quality ?? 1) * res || (this.quality ?? 1) * Math.min(view ? 2 : 1.6, 1500 / Math.max(v.w, v.h), view ? 9 : Math.max(1, Math.min(2, globalThis.devicePixelRatio || 1)));
     this.resize(v.w * k, v.h * k); const c = this.cam; c.aspect = W / H; c.setViewOffset(W, H, v.x, v.y, v.w, v.h); c.updateProjectionMatrix();
   }
+  /** Builds every shader now, so the first flame or burst does not make the round hiccup. */
+  warm() { if (!this.lost) this.r.compile(this.scene, this.cam); }
   render() { this.r.render(this.scene, this.cam); }
   blit(g, W, H, view) { const v = view ?? { x: 0, y: 0, w: W, h: H }; g.drawImage(this.canvas, v.x, v.y, v.w, v.h); }
 

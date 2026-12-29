@@ -56,7 +56,7 @@ h1 span { display:inline-block; animation:drop .5s cubic-bezier(.3,1.7,.5,1) bac
 #rows li.me { outline:4px solid var(--pink); }
 
 #game { position:fixed; inset:0; background:var(--ink); overflow:hidden; }
-#cam,#stage { position:absolute; inset:0; width:100%; height:100%; } #cam { object-fit:cover; transform:scaleX(-1); filter:grayscale(.45) contrast(1.12) brightness(.74); transition:filter .6s; } #cam.full { filter:none; }
+#cam,#stage { position:absolute; inset:0; width:100%; height:100%; } #cam { object-fit:cover; transform:scaleX(-1); filter:grayscale(.45) contrast(1.12) brightness(.74); opacity:0; transition:filter .6s, opacity .35s; } #cam.on { opacity:1; } #cam.full { filter:none; }
 #quit { position:absolute; left:max(14px,env(safe-area-inset-left)); top:max(12px,env(safe-area-inset-top)); z-index:3; }
 #loading { position:absolute; inset:0; display:grid; place-items:center; font-size:26px; text-align:center; padding:0 24px; } #loading p { animation:throb .4s ease-in-out infinite alternate; margin-top:46vh; }
 .card { position:absolute; z-index:4; inset:0; margin:auto; width:min(92%,440px); height:fit-content; background:var(--ink); border:5px solid var(--pink); border-radius:26px; padding:28px 24px; text-align:center; display:grid; gap:14px; justify-items:center; } .card h2 { font-weight:400; font-size:32px; }

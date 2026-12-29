@@ -2,8 +2,11 @@
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 const abs = (p) => new URL(p, document.baseURI).href;
 export class CameraError extends Error { constructor(kind) { super(kind); this.kind = kind; } }
+let lastTime = -1, lastTs = 0, scale = 0, sure = false;
 let landmarker = null, loading = null, cpuOnly = false;
 
+/** The first look for hands compiles the tracker and stalls the page. Do it on an empty picture while the visitor is still at the shutter. */
+function rehearse() { const c = document.createElement('canvas'); c.width = 320; c.height = 240; c.getContext('2d').fillRect(0, 0, 320, 240); try { landmarker.detectForVideo(c, ++lastTs); } catch { /* the real camera decides */ } }
 async function load() {
   const files = await FilesetResolver.forVisionTasks(abs('mediapipe').replace(/\/$/, ''));
   const make = (delegate) => PoseLandmarker.createFromOptions(files, {
@@ -13,7 +16,7 @@ async function load() {
   if (cpuOnly) { landmarker = await make('CPU'); return; }
   try { landmarker = await make('GPU'); } catch (e) { console.warn('GPU tracking unavailable, using CPU', e); landmarker = await make('CPU'); }
 }
-export function preload() { loading ??= load().catch((e) => { loading = null; throw e; }); return loading; }
+export function preload() { loading ??= load().then(rehearse).catch((e) => { loading = null; throw e; }); return loading; }
 
 /** Tracking crashed mid-round: start over on the CPU while the game keeps going. */
 let rebuilt = 0;
@@ -49,7 +52,6 @@ export async function openCamera(video, asked = askCamera()) {
 export const unplugged = (video) => video.srcObject?.getVideoTracks()[0]?.readyState === 'ended';
 export function closeCamera(video) { video.srcObject?.getTracks().forEach((t) => t.stop()); video.srcObject = null; }
 
-let lastTime = -1, lastTs = 0, scale = 0, sure = false;
 /** Returns null when there is no new frame; otherwise { ok, L, R, l, r, body } with mirrored 0..1 coordinates. */
 export function detect(video, ts) {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastTime) return null;

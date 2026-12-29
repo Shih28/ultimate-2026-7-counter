@@ -143,22 +143,21 @@ export default {
       if (route === 'GET /api/health') {
         // open this address in a browser to see where the scores go
         const where = onGoogle(env) ? 'google' : 'cloudflare';
-        health ??= { at: 0 };
-        if (Date.now() - health.at > 10000)
-          health = {
-            at: Date.now(),
-            ok: await store(env)
-              .top(9027, 'ALL')
-              .then(
-                () => true,
-                (e) => {
-                  console.error(e);
-                  return false;
-                },
-              ),
-          };
+        const works = (asked) =>
+          asked.then(
+            () => true,
+            (e) => (console.error(e), false),
+          );
+        if (!health || Date.now() - health.at > 10000) {
+          const at = Date.now(),
+            [ok, finalRank] = await Promise.all([
+              works(store(env).top(9027, 'ALL')),
+              works(store(env).rank(9027, '0'.repeat(20))),
+            ]);
+          health = { at, ok, finalRank }; // finalRank is false while Google still runs the first version of cloud/server.js
+        }
         return json(
-          { ok: health.ok, board: where, ...(where === 'cloudflare' && { missing: missing(env) }) },
+          { ok: health.ok, board: where, finalRank: health.finalRank, ...(where === 'cloudflare' && { missing: missing(env) }) },
           health.ok ? 200 : 503,
         );
       }

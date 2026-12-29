@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanName, isBadName } from './names.js';
-import { canStart, canSubmit, checkScore, revealed, sortKey, validTarget, yearOf } from './rules.js';
-import { entryId, readTicket, signTicket } from './ticket.js';
+import { canSubmit, checkScore, revealed, sortKey, validTarget, yearOf } from './rules.js';
+import { entryId, network } from './id.js';
 
 const TOP = 67;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" } });
@@ -29,39 +29,30 @@ const store = (env) => (onGoogle(env) ? {
   top: (year, region) => google(env, `/top?year=${year}&region=${region}&n=${TOP}`),
   remove: (year, id) => google(env, `/score?year=${year}&id=${id}`, { method: 'DELETE' }),
 } : local(env));
-let secret = null; // signs round tickets
+let secret = null; // turns device numbers into public ids
 const secretOf = async (env) => (onGoogle(env) ? env.BOARD_KEY : (secret ??= await local(env).secret()));
 
 // Attack limits. Per address: a burst limit at the edge, then a hard cap on how many names it can put on one board.
-const PER_ADDRESS = 100; // generous, because a whole party or phone network can share one address
-const addressOf = (req) => { const ip = req.headers.get('CF-Connecting-IP') ?? 'local'; return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip; };
+const PER_ADDRESS = 1000; // generous, because a whole party or phone network can share one address
+const addressOf = (req) => network(req.headers.get('CF-Connecting-IP') ?? 'local');
 const calm = async (limiter, key) => !limiter || (await limiter.limit({ key })).success;
 
-// ---------------------------------------------------------------- the three things a player does
-async function start(env, body, country, now) {
-  const { target, device } = body, test = testOf(body.test); now += test ?? 0;
-  if (!validTarget(target) || !canStart(now, target)) return { ok: false, error: 'closed' };
-  if (typeof device !== 'string' || !/^[\w-]{16,64}$/.test(device)) return { ok: false, error: 'device' };
-  const name = cleanName(body.name); // may be empty: latecomers give it with the score
-  if (isBadName(name)) return { ok: false, error: 'name_bad' };
-  const key = await secretOf(env);
-  return { ok: true, name, round: await signTicket(key, { ...(test != null && { test }), target, name, region: country, id: await entryId(key, device) }) };
-}
-async function submit(env, body, address, now) {
-  const key = await secretOf(env), round = await readTicket(key, body.round);
-  if (!round) return { ok: false, error: 'round' };
-  now += round.test ?? 0; // signed, so a test ticket can never turn into a real one
-  if (!canSubmit(now, round.target)) return { ok: false, error: 'closed' };
-  const why = checkScore(body);
-  if (why) return { ok: false, error: 'score', why };
-  const { id, region, target } = round, name = round.name || cleanName(body.name);
+// ---------------------------------------------------------------- what a player does
+async function submit(env, body, country, address, test, now) {
+  const { target, device } = body; now += test ?? 0;
+  if (!validTarget(target) || !canSubmit(now, target)) return { ok: false, error: 'closed' };
+  if (typeof device !== 'string' || !/^[0-9a-f]{32}$/.test(device)) return { ok: false, error: 'device' };
+  const name = cleanName(body.name);
   if (!name) return { ok: false, error: 'name_empty' };
   if (isBadName(name)) return { ok: false, error: 'name_bad' };
-  const year = yearOf(target) + (round.test != null ? TEST : 0);
-  if (!(await local(env).admit(year, await entryId(key, `address:${address}`), id, PER_ADDRESS))) return { ok: false, error: 'busy' };
+  const why = checkScore(body);
+  if (why) return { ok: false, error: 'score', why };
+  const key = await secretOf(env), id = await entryId(key, device), year = yearOf(target) + (test != null ? TEST : 0);
+  const room = await local(env).admit(year, await entryId(key, `address:${address}`), id, PER_ADDRESS).catch((e) => { console.error(e); return true; }); // a broken guard must not cost anyone a score
+  if (!room) return { ok: false, error: 'busy' };
   // Adding the same id twice keeps the first score, so a retry is safe and a second try is pointless.
-  const r = await store(env).add({ year, id, name, region, count: body.count, s: sortKey(body.count, body.times), at: now });
-  return { ok: true, id, name, region, count: r.count, rank: r.rank, worldRank: r.worldRank };
+  const r = await store(env).add({ year, id, name, region: country, count: body.count, s: sortKey(body.count, body.times), at: now });
+  return { ok: true, id, name, region: country, count: r.count, rank: r.rank, worldRank: r.worldRank };
 }
 async function board(env, url, country, now, mode) {
   const q = url.searchParams.get('region') ?? '', region = q === 'ALL' || /^[A-Z]{2}$/.test(q) ? q : country;
@@ -70,7 +61,7 @@ async function board(env, url, country, now, mode) {
   const key = `${year}-${region}`, hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.data;
   const got = await store(env).top(year, region), data = { region, open: true, rows: got.rows, regions: got.regions };
-  if (cache.size > 300) cache.clear();
+  if (cache.size > 300) cache.delete(cache.keys().next().value);
   cache.set(key, { data, until: Date.now() + 4000 });
   return data;
 }
@@ -94,17 +85,17 @@ export default {
         health ??= { at: 0 }; if (Date.now() - health.at > 10000) health = { at: Date.now(), ok: await store(env).top(9027, 'ALL').then(() => true, (e) => { console.error(e); return false; }) };
         return json({ ok: health.ok, board: where }, health.ok ? 200 : 503);
       }
-      if (route === 'POST /api/round' || route === 'POST /api/score') {
+      if (route === 'POST /api/score') {
         const origin = req.headers.get('Origin');
         if (origin !== url.origin && !(origin === null && req.headers.get('Sec-Fetch-Site') === null)) return json({ error: 'origin' }, 403);
-        if (Number(req.headers.get('Content-Length') ?? 0) > 12000) return json({ error: 'size' }, 413);
+        const size = Number(req.headers.get('Content-Length') ?? NaN); // browsers always say; whoever does not is not a browser
+        if (!(size <= 12000)) return json({ error: 'size' }, 413);
         const text = await req.text();
-        if (text.length > 12000) return json({ error: 'size' }, 413);
         let body;
         try { body = JSON.parse(text); } catch { return json({ error: 'json' }, 400); }
         if (!body || typeof body !== 'object') return json({ error: 'json' }, 400);
-        if (body.test != null && !(await mayTest(req))) return json({ ok: false, error: 'test' }, 403);
-        const res = url.pathname.endsWith('round') ? await start(env, body, country, now) : await submit(env, body, address, now);
+        const test = testOf(body.test); if (body.test != null && (test === null || !(await mayTest(req)))) return json({ ok: false, error: 'test' }, 403);
+        const res = await submit(env, body, country, address, test, now);
         return json(res, res.ok ? 200 : 400);
       }
       if (req.method === 'DELETE' && url.pathname.startsWith('/api/score/')) {
@@ -154,7 +145,8 @@ export class Board extends DurableObject {
     const rows = region === 'ALL'
       ? this.sql.exec('SELECT id, name, count, region FROM entries WHERE year = ? ORDER BY s DESC, id LIMIT ?', year, TOP).toArray()
       : this.sql.exec('SELECT id, name, count, region FROM entries WHERE year = ? AND region = ? ORDER BY s DESC, id LIMIT ?', year, region, TOP).toArray();
-    const regions = this.sql.exec('SELECT region, COUNT(*) AS players FROM entries WHERE year = ? GROUP BY region ORDER BY players DESC LIMIT 60', year).toArray();
+    const old = (this.seen ??= new Map()).get(year), regions = old?.until > Date.now() ? old.regions : this.sql.exec('SELECT region, COUNT(*) AS players FROM entries WHERE year = ? GROUP BY region ORDER BY players DESC LIMIT 60', year).toArray();
+    if (regions !== old?.regions) this.seen.set(year, { regions, until: Date.now() + 20000 }); // counting everyone is the costly part
     return { rows, regions };
   }
   remove(year, id) { this.sql.exec('DELETE FROM entries WHERE year = ? AND id = ?', year, id); return { ok: true }; }

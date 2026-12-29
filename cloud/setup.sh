@@ -15,7 +15,7 @@ main() {
   local NUMBER; NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)') || die "這個帳號打不開專案 $PROJECT，確認 Cloud Shell 右上角是同一個 Google 帳號"
 
   say "2/6 開啟需要的服務（大約 1 分鐘）"
-  retry gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com --quiet || die "服務開不起來，多半是專案還沒連到帳單帳戶"
+  retry gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com firestore.googleapis.com secretmanager.googleapis.com --quiet || die "服務開不起來，多半是專案還沒連到帳單帳戶"
 
   say "3/6 建立資料庫（台灣機房）"
   if ! gcloud firestore databases describe --database='(default)' --format='value(name)' >/dev/null 2>&1; then
@@ -32,12 +32,18 @@ main() {
   say "5/6 上傳排行榜程式（大約 2 到 4 分鐘）"
   local DIR KEY URL; DIR=$(mktemp -d) || die "沒有暫存空間"
   for f in server.js package.json; do curl -fsSL "$SRC/$f" -o "$DIR/$f" || die "程式下載失敗"; done
-  # Running this again keeps the same key, so Cloudflare never needs changing twice.
-  KEY=$(gcloud run services describe "$NAME" --region="$REGION" --format=json 2>/dev/null | python3 -c 'import json,sys
+  # The key lives in Secret Manager. Running this again keeps the same key, so Cloudflare never needs changing twice.
+  KEY=$(gcloud secrets versions access latest --secret=board-key 2>/dev/null)
+  if [ -z "$KEY" ]; then
+    KEY=$(gcloud run services describe "$NAME" --region="$REGION" --format=json 2>/dev/null | python3 -c 'import json,sys
 try: print(next(e["value"] for e in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]["env"] if e["name"]=="BOARD_KEY"))
-except Exception: pass')
-  [ -n "$KEY" ] || KEY=$(openssl rand -hex 32)
-  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="BOARD_KEY=$KEY,GOOGLE_CLOUD_PROJECT=$PROJECT" --allow-unauthenticated --min-instances=0 --max-instances=3 --max=3 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
+except Exception: pass')  # first version of this script kept it in the service settings
+    [ -n "$KEY" ] || KEY=$(openssl rand -hex 32)
+    gcloud secrets describe board-key >/dev/null 2>&1 || gcloud secrets create board-key --replication-policy=automatic --quiet || die "鑰匙的保險箱沒建成"
+    printf '%s' "$KEY" | gcloud secrets versions add board-key --data-file=- --quiet || die "鑰匙沒放進保險箱"
+  fi
+  retry gcloud secrets add-iam-policy-binding board-key --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --quiet || die "鑰匙權限沒設成"
+  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT" --set-secrets="BOARD_SECRET=board-key:latest" --allow-unauthenticated --min-instances=0 --max-instances=3 --max=3 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
   if ! gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}"; then
     say "第一種上傳方式沒成功，換另一種再試"; sleep 45
     gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}" || { gcloud services enable storage.googleapis.com --quiet; gcloud beta run deploy "$NAME" --source="$DIR" --no-build --base-image=nodejs24 --command=node --args=server.js "${FLAGS[@]}"; } || die "程式沒上傳成功"

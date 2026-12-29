@@ -18,8 +18,7 @@ export function device() {
 }
 export const getTime = () => call('/api/time');
 export const getBoard = async (region, target) => withRivals(await call(`/api/board?region=${region}&target=${target}${testing ? `&test=${shift}` : ''}`));
-export const startRound = (target, name) => call('/api/round', { target, name, device: device(), ...(testing && { test: shift }) });
 export async function postScore(b) {
-  const r = await call('/api/score', b);
-  return testing && r.ok ? { ...r, rank: r.rank + rivalsAbove(r.count), worldRank: r.worldRank + rivalsAbove(r.count) } : r;
+  const r = await call('/api/score', { ...b, device: device(), ...(testing && { test: shift }) });
+  return testing && r.ok && r.rank ? { ...r, rank: r.rank + rivalsAbove(r.count), worldRank: r.worldRank + rivalsAbove(r.count) } : r;
 }

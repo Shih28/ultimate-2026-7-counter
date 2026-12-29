@@ -193,8 +193,8 @@ export class Stage {
   home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat, throne, slide = 0 }) {
     if (!this.wall) this.initHome(); this.hide(); this.wall.visible = true; this.wall.position.set(0, 0, -1.7);
     const s1 = smooth(clamp(scroll)), s2 = smooth(clamp(scroll - 1)), s3 = smooth(clamp(scroll - 2)), s4 = smooth(clamp(scroll - 3)); // four shots down the page
-    const v = { x: 0, y: H / 2 - lerp(rect.y, H * 0.42, s1) + slide, w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
-    const wide = W > H, D = Math.max(2.75 / (2 * TAN * (rect.h / H)), 3.05 / (2 * TAN * (Math.min(W, H * 1.5) / H)));
+    const v = { x: lerp(W / 2 - (rect.x ?? W / 2), 0, s1), y: H / 2 - lerp(rect.y, H * 0.42, s1) + slide, w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
+    const wide = W > H, D = Math.max(2.75 / (2 * TAN * (rect.h / H)), 3.05 / (2 * TAN * (Math.min(rect.w ?? W, W, H * 1.5) / H)));
     const S = [[0, 0.03, 1, 0, 0, 0], [-0.62, 0.62, wide ? 1 : 0.84, 0, -0.1, -0.1], [0.7, -0.14, 0.9, 0, 0, 0.09], [-0.42, -0.06, 1, 0.15, 0.2, -0.05], [0, 0.1, 1.1, 0, 7, 0]];
     let q0 = S[0]; [s1, s2, s3, s4].forEach((k, i) => { q0 = q0.map((n, m) => lerp(n, S[i + 1][m], k)); });
     this.dark(lerp(1, 0.55, s4));

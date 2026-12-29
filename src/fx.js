@@ -10,7 +10,7 @@ const kick = () => { if (!on) { on = true; requestAnimationFrame(frame); } };
 export function pop(x, y, s = 120) { if (calm) return; items.push({ x, y, s, t: performance.now(), c: COLS[(Math.random() * 5) | 0], k: (Math.random() * 4) | 0, r: Math.random() * 6 }); kick(); }
 export function wipeTo(swap) {
   if (calm) { swap(); return Promise.resolve(); }
-  if (wipe) wipe.swap?.();
+  if (wipe) { wipe.swap?.(); wipe.done(); } // whoever waits for the old one must not wait forever
   return new Promise((done) => { wipe = { t: performance.now(), swap, done }; kick(); });
 }
 function band(i, n, p, W, H) { // one fat roller stroke

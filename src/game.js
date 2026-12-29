@@ -2,7 +2,7 @@
 import { C, lettering, splat, wall } from './art.js';
 import { F, calm, finaleBack, finaleFront, handDigits } from './scene.js';
 import { SwingCounter } from './swing.js';
-import { CameraError, askCamera, closeCamera, detect, openCamera, preload, rebuild } from './detector.js';
+import { CameraError, askCamera, closeCamera, detect, openCamera, preload, rebuild, unplugged } from './detector.js';
 import { Recorder } from './recorder.js';
 import { getStage } from './stage3d.js';
 import * as audio from './audio.js';
@@ -22,7 +22,7 @@ const COLS = [C.pink, C.cyan, C.yellow, C.lime, C.orange];
  */
 export async function playRound(opts) {
   const mode = opts.mode ?? 'camera', video = $('cam'), cv = $('stage'), g = cv.getContext('2d'), stage = getStage();
-  let quit = false, asked = 0, pulled = false, W = 0, H = 0, dpr = 1, cap = 2, lock = null, backdrop = null;
+  let quit = false, over = false, asked = 0, pulled = false, bail = () => {}, W = 0, H = 0, dpr = 1, cap = 2, lock = null, backdrop = null;
   const size = () => {
     W = innerWidth; H = innerHeight; dpr = Math.min(cap, devicePixelRatio || 1, Math.max(1, Math.sqrt(2.4e6 / (W * H)))); // big Retina screens: smooth beats sharp
     cv.width = W * dpr; cv.height = H * dpr;
@@ -35,7 +35,7 @@ export async function playRound(opts) {
   document.addEventListener('visibilitychange', wake);
   $('quit').hidden = mode === 'watch'; $('quit').textContent = t('quit');
   $('quit').onclick = () => { // one stray tap must not wipe a New Year score
-    if (opts.live && performance.now() - asked > 2500) { asked = performance.now(); $('quit').textContent = t('quitSure'); setTimeout(() => { $('quit').textContent = t('quit'); }, 2500); } else quit = true;
+    if (opts.live && performance.now() - asked > 2500) { asked = performance.now(); $('quit').textContent = t('quitSure'); setTimeout(() => { $('quit').textContent = t('quit'); }, 2500); } else { quit = true; bail(); }
   };
   video.hidden = mode !== 'camera';
   const lines = t('loading'); let li = 0, spin = 0, onTap = null, onKey = null;
@@ -44,20 +44,23 @@ export async function playRound(opts) {
       $('loadingText').textContent = lines[0]; $('loading').hidden = false;
       spin = setInterval(() => { $('loadingText').textContent = lines[++li % lines.length]; }, 900);
       const ready = preload().catch((e) => { console.error(e); throw new CameraError('load'); }); ready.catch(() => {});
-      await openCamera(video, opts.camera ?? askCamera()); await ready;
+      const given = opts.camera ?? askCamera(), stop = new Promise((r) => { bail = r; }), late = [];
+      late.push(setTimeout(() => bail('slow'), 45000)); if (opts.target) late.push(setTimeout(() => { quit = true; bail(); }, Math.max(0, opts.target - now() - 1700))); // never sit on "loading" through midnight
+      try { if ((await Promise.race([openCamera(video, given).then(() => ready), stop])) === 'slow') throw new CameraError('load'); } finally { late.forEach(clearTimeout); }
+      if (quit) { given.then((s) => s.getTracks().forEach((x) => x.stop()), () => {}); return null; }
       clearInterval(spin); $('loading').hidden = true;
     }
     stay(); if (quit) return null;
     freezeClock(true);
     return await loop();
   } finally {
-    clearInterval(spin); freezeClock(false); $('loading').hidden = true; for (const id of ['steps', 'nameCard', 'pullCard']) $(id).hidden = true; $('game').classList.remove('steps-on'); removeEventListener('resize', size); document.removeEventListener('visibilitychange', wake);
+    over = true; clearInterval(spin); freezeClock(false); $('loading').hidden = true; for (const id of ['steps', 'nameCard', 'pullCard']) $(id).hidden = true; $('game').classList.remove('steps-on'); removeEventListener('resize', size); document.removeEventListener('visibilitychange', wake);
     if (onTap) { cv.removeEventListener('pointerdown', onTap); removeEventListener('keydown', onKey); }
     audio.stopBeat(); closeCamera(video); lock?.release().catch(() => {}); if (stage) stage.quality = 1;
   }
 
   function loop() {
-    return new Promise((resolve) => {
+    return new Promise((resolve, fail) => {
       const counter = new SwingCounter(), splats = [], times = [], total = opts.playMs, waitLines = t('waitLines'), beats = t('beats');
       let rec = null, phase = 'calib', zero = opts.target ?? 0, hold = 0, lostAt = 0, last = performance.now(), info = null, frameAt = last, reopenAt = 0, broken = false;
       let L = null, R = null, seenL = null, seenR = null, nick = opts.name ?? '', saved = 0, zeroSaid = false, swapAt = -1e9, comboStart = 0, lastSwap = -1e9, energy = 0, finaleSt = null, lastSec = 999, eggAt = -1e9, late = 0, slow = 0, skip = 0;
@@ -82,11 +85,13 @@ export async function playRound(opts) {
       } else { onTap = () => audio.unlock(); onKey = () => {}; cv.addEventListener('pointerdown', onTap); }
 
       const start = () => {
-        step3(0); if (phase === 'name') { const raw = $('nick').value; if (raw.trim() && !opts.onName(raw)) nick = opts.nick(); $('nick').blur(); $('nameCard').hidden = true; } // the clock waits for nobody
+        step3(0); if (phase === 'name') { opts.onDraft?.($('nick').value); $('nick').blur(); $('nameCard').hidden = true; } // the clock waits for nobody
         phase = 'play'; counter.count = opts.resume?.count ?? 0; times.push(...(opts.resume?.times ?? [])); counter.times = []; comboStart = 0; lastSwap = swapAt = -1e9; lastSec = 999; // the swing in progress carries over
         if (stage) stage.quality = slow > 40 ? 0.7 : 1;
         rec = new Recorder(video, total); audio.play('chord', 0.5); audio.startBeat(() => (fast || zero - now() < 10000 ? 1 : energy * 0.95));
       };
+      const zeroOnce = () => { if (!zeroSaid) { zeroSaid = true; opts.onZero?.(result()); } };
+      if (opts.live && mode !== 'watch') setTimeout(() => { if (!over && phase === 'play') zeroOnce(); }, Math.max(0, opts.target - now() + 400)); // even if the screen is asleep
       const result = () => ({ count: counter.count, times, seconds: total / 1000, live: !!opts.live, mode });
       const done = () => { phase = 'done'; resolve({ ...result(), frames: rec?.frames ?? [] }); };
       $('pullCard').onsubmit = (e) => { e.preventDefault(); pulled = true; };
@@ -96,7 +101,7 @@ export async function playRound(opts) {
         try { frame(ts); draws = 0; } catch (e) { // never lose a score to a drawing error
           console.error(e); if (++draws > 30) { if (counter.count) return done(); return resolve(null); }
         }
-        if (phase !== 'done') requestAnimationFrame(step);
+        if (phase !== 'done' && !over) requestAnimationFrame(step);
       };
 
       // The picture is always a little late, so the digits are drawn where a moving hand will be by now, not where it was seen.
@@ -112,7 +117,7 @@ export async function playRound(opts) {
       function track(ts, clock) {
         if (mode !== 'camera' || broken) return;
         let seen = null;
-        try { seen = detect(video, ts); } catch (e) { console.warn('tracking restarted', e); broken = true; info = null; rebuild().then(() => { broken = false; }, () => {}); return; }
+        try { seen = unplugged(video) ? null : detect(video, ts); } catch (e) { console.warn('tracking restarted', e); broken = true; info = null; rebuild().then(() => { broken = false; }, (why) => { if (phase === 'calib') fail(why); }); return; }
         if (seen) {
           info = seen; frameAt = ts;
           if (seen.ok) {
@@ -121,7 +126,7 @@ export async function playRound(opts) {
           } else { lostAt ||= ts; if (ts - lostAt > 400) { counter.reset(); seenL = seenR = null; } }
         } else if (ts - frameAt > 700) { // the picture froze: a call came in, a cable came out
           info = null; lostAt ||= ts;
-          if (ts - frameAt > 1500 && ts - reopenAt > 3500) { reopenAt = ts; closeCamera(video); openCamera(video).catch(() => {}); }
+          if (ts - frameAt > 1500 && ts - reopenAt > 3500) { reopenAt = ts; closeCamera(video); openCamera(video).catch(() => {}).then(() => { if (over) closeCamera(video); }); }
         }
       }
 
@@ -196,8 +201,8 @@ export async function playRound(opts) {
           const lk = (ts - lineAt) / 1500; if (lk < 1 && !lost) lettering(g, line, W / 2, H * 0.22, unit * lineSize, { fill: C.cyan, rot: -0.04, scale: lk < 0.1 ? 1 + (0.1 - lk) * 9 : 1, alpha: 1 - Math.max(0, lk - 0.8) / 0.2, max: W * 0.88 });
           const ek = (ts - eggAt) / 1900; if (ek < 1) egg(ek, unit);
           keepFrame(-left, digitH, energy);
-          if (opts.live && ts - saved > 1000) { saved = ts; opts.onSwap?.(result()); }
-          if (left <= 0) { if (!zeroSaid) { zeroSaid = true; opts.onZero?.(result()); } if (!opts.live) { phase = 'end'; audio.stopBeat(); audio.unlock(); audio.playEnd(); $('quit').hidden = true; return; } phase = 'finale'; audio.stopBeat(); audio.unlock(); $('quit').hidden = true; late = -left > 400 ? -left : 0; audio.playFinale(); finaleSt = { L: { ...pL }, R: { ...pR }, size: digitH * 1.14 }; }
+          if (opts.live && ts - saved > 300) { saved = ts; opts.onSwap?.(result()); }
+          if (left <= 0) { zeroOnce(); if (!opts.live) { phase = 'end'; audio.stopBeat(); audio.unlock(); audio.playEnd(); $('quit').hidden = true; return; } phase = 'finale'; audio.stopBeat(); audio.unlock(); $('quit').hidden = true; late = -left > 400 ? -left : 0; audio.playFinale(); finaleSt = { L: { ...pL }, R: { ...pR }, size: digitH * 1.14 }; }
         }
         if (phase === 'end') { // practice: a bell, no New Year
           const z = -left / 1000, k = Math.min(1, z / 0.16); handDigits(g, pL, pR, digitH, { ...pose, energy });

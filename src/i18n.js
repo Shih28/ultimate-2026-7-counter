@@ -15,7 +15,7 @@ const zh = {
   camTitle: '鏡頭沒開成', cam_denied: '瀏覽器沒有拿到鏡頭權限。請在網址列旁的設定允許相機，再試一次。', cam_missing: '這台裝置找不到鏡頭。換手機或筆電來甩。', cam_busy: '鏡頭被別的程式佔用了。關掉視訊會議再試一次。', cam_unsupported: '這個瀏覽器不能用鏡頭。請用 Safari 或 Chrome 打開網址。', cam_gl: '這個瀏覽器關掉了硬體加速，看不到你的手。到設定打開「硬體加速」，或換一個瀏覽器。', cam_load: '手勢偵測載入失敗。檢查網路後再試一次。', inapp: '你在 App 內建瀏覽器裡，請改用 Safari 或 Chrome 開啟。', copy: '複製網址', copied: '複製好了', retry: '再試一次', home: '回首頁',
   times: '次', newYear: '2027 的你是',
   sending: '送出中…',
-  err_name_empty: '先取個名號', err_name_bad: '這名號太兇了，換一個', err_score: '這個成績快到機器都不信，沒辦法上榜', err_used: '這場已經上榜了', err_net: '沒送出去，檢查網路再按一次', err_busy: '現在太多人搶榜，過一下再按',
+  err_name_empty: '先取個名號', err_name_bad: '這名號太兇了，換一個', err_score: '這個成績快到機器都不信，沒辦法上榜', err_net: '沒送出去，檢查網路再按一次', err_busy: '現在太多人搶榜，過一下再按',
   wishLabel: '許一個新年願望', wishPh: '例：今年薪水跟我的手一樣快', wishNote: '願望和影片都只留在你的裝置上', make: '做成 IG 限動', makeAgain: '改願望再做一次',
   making: ['正在把 67 秒擠成幾秒…', '正在幫 6 上妝…', '正在把願望噴上牆…', '7 正在練習撞人…'],
   storyReady: '你的限動出爐了', share: '分享到 IG 限動', shareHint: '選單跳出來後點 Instagram，再選「限時動態」', save: '存影片', openIg: '存好了，開 IG 限動相機', saveImg: '存成圖片', shareNo: '這個瀏覽器不能直接分享。先存影片，再到 IG 上傳。', noVideo: '這個瀏覽器做不出影片，先給你圖片版。', shareErr: '沒分享成功。先存影片，再到 IG 上傳。', again: '再甩一次',
@@ -31,8 +31,8 @@ const zh = {
   waitTitle: '開打倒數', waitFoot: '{name}，23:58:53 自動開打', waitLines: ['先熱身，現在甩的不算分', '喝口水，手腕轉一轉', '旁邊的人知道你在幹嘛嗎？', '7 還不知道等等會發生什麼事', '練到隔壁桌也開始甩'],
   pullTitle: '先別練了！', pullMsg: '跨年場剩 {t} 就要開打，這場練習先收起來', camGone: '鏡頭斷線，正在接回', camGoneSub: '次數還在，時間照跑', timesUp: '時間到！',
   drillYear: '練習結束，你是', makeDrill: '把這場做成限動', resultPractice: '練習不進榜。跨年那 67 秒，才決定誰是王',
-  ranked: '{region}第 {n} 名', rankWait: '67 王 00:03 公布，還有 {t} 可以緊張', rankSending: '正在幫你搶位子…', rankKing: '這個世代的 67 王，就是你', rankKingSub: '下一次換人，要等 2036/7', rankLost: '67 王是 {name}，67 × {c}', rankRetry: '再送一次', makeKing: '做成 67 王限動',
-  err_round: '這場開打時沒連上伺服器，沒辦法上榜', err_closed: '計票已經截止，這次上不了榜', err_server: '沒送出去，正在自動重試', storyAgain: '再做一次',
+  ranked: '{region}第 {n} 名', rankWait: '67 王 00:03 公布，還有 {t} 可以緊張', posted: '上榜了！', rankSending: '正在幫你搶位子…', rankKing: '這個世代的 67 王，就是你', rankKingSub: '下一次換人，要等 2036/7', rankLost: '67 王是 {name}，67 × {c}', rankRetry: '再送一次', makeKing: '做成 67 王限動',
+  err_closed: '計票已經截止，這次上不了榜', err_server: '沒送出去，正在自動重試', storyAgain: '再做一次',
 };
 const en = {
   title: 'Ultimate 2026/7 Countdown', lang: '中文', soundOn: 'Sound on', soundOff: 'Sound off',
@@ -51,7 +51,7 @@ const en = {
   camTitle: 'No camera yet', cam_denied: 'The browser has no camera permission. Allow the camera in the site settings next to the address bar, then try again.', cam_missing: 'No camera found on this device. Try a phone or a laptop.', cam_busy: 'Another app is using the camera. Close your video call and try again.', cam_unsupported: "This browser can't use the camera. Open the link in Safari or Chrome.", cam_gl: "This browser has hardware acceleration turned off, so it can't see your hands. Turn it on in settings or try another browser.", cam_load: "Hand tracking didn't load. Check your connection and try again.", inapp: "You're inside an app's built-in browser. Open this page in Safari or Chrome.", copy: 'Copy link', copied: 'Copied', retry: 'Try again', home: 'Home',
   times: 'swaps', newYear: 'In 2027 you are the',
   sending: 'Sending…',
-  err_name_empty: 'Pick a name first', err_name_bad: 'That name is a bit much. Try another', err_score: "That's faster than a machine would believe, so it can't be posted", err_used: 'This round is already posted', err_net: 'Not sent. Check your connection and press again', err_busy: 'Too many people at once. Press again in a moment',
+  err_name_empty: 'Pick a name first', err_name_bad: 'That name is a bit much. Try another', err_score: "That's faster than a machine would believe, so it can't be posted", err_net: 'Not sent. Check your connection and press again', err_busy: 'Too many people at once. Press again in a moment',
   wishLabel: 'Make a New Year wish', wishPh: 'e.g. A salary as fast as my hands', wishNote: 'Your wish and video stay on your device', make: 'Make my IG Story', makeAgain: 'Change the wish and remake',
   making: ['Squeezing 67 seconds into a few…', 'Putting make-up on the 6…', 'Spraying your wish on the wall…', 'The 7 is rehearsing its tackle…'],
   storyReady: 'Your Story is ready', share: 'Share to IG Stories', shareHint: 'When the menu opens, tap Instagram, then choose Story', save: 'Save video', openIg: 'Saved it. Open the IG Story camera', saveImg: 'Save as picture', shareNo: "This browser can't share directly. Save the video, then upload it in Instagram.", noVideo: "This browser can't make the video, so here is a picture version.", shareErr: "It didn't share. Save the video, then upload it in Instagram.", again: 'Swing again',
@@ -67,8 +67,8 @@ const en = {
   waitTitle: 'Round starts in', waitFoot: '{name}, it starts by itself at 23:58:53', waitLines: ["Warm up. These swaps don't count", 'Drink some water. Roll those wrists', 'Do the people next to you know what this is?', 'The 7 has no idea what is coming', 'Keep going until the next table joins in'],
   pullTitle: 'Stop practising!', pullMsg: 'The New Year round starts in {t}. This practice round is over', camGone: 'Camera lost, reconnecting', camGoneSub: 'Your count is safe. The clock keeps running', timesUp: "Time's up!",
   drillYear: 'Practice over. You are the', makeDrill: 'Make a Story of this', resultPractice: "Practice doesn't rank. The last 67 seconds of the year decide the king",
-  ranked: 'No. {n} in {region}', rankWait: 'The 67 King is named at 00:03. {t} left to be nervous', rankSending: 'Grabbing your spot…', rankKing: 'You are the 67 King of this generation', rankKingSub: 'Safe until 2036/7', rankLost: 'The 67 King is {name}, 67 × {c}', rankRetry: 'Send again', makeKing: 'Make my 67 King Story',
-  err_round: "This round started without a connection, so it can't be posted", err_closed: "The count has closed, so this one can't be posted", err_server: 'Not sent yet, retrying', storyAgain: 'Make it again',
+  ranked: 'No. {n} in {region}', rankWait: 'The 67 King is named at 00:03. {t} left to be nervous', posted: "You're on the board!", rankSending: 'Grabbing your spot…', rankKing: 'You are the 67 King of this generation', rankKingSub: 'Safe until 2036/7', rankLost: 'The 67 King is {name}, 67 × {c}', rankRetry: 'Send again', makeKing: 'Make my 67 King Story',
+  err_closed: "The count has closed, so this one can't be posted", err_server: 'Not sent yet, retrying', storyAgain: 'Make it again',
 };
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 export { store };

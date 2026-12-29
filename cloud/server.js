@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { timingSafeEqual, createHash } from 'node:crypto';
 
-const PROJECT = process.env.GOOGLE_CLOUD_PROJECT, KEY = process.env.BOARD_KEY ?? '', EMU = process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT = process.env.GOOGLE_CLOUD_PROJECT, KEY = process.env.BOARD_SECRET ?? process.env.BOARD_KEY ?? '', EMU = process.env.FIRESTORE_EMULATOR_HOST;
 const DB = `projects/${PROJECT}/databases/(default)/documents`, API = `${EMU ? `http://${EMU}` : 'https://firestore.googleapis.com'}/v1/${DB}`;
 
 let token = { value: EMU ? 'owner' : '', until: EMU ? Infinity : 0 }, asking = null;
@@ -35,7 +35,12 @@ async function count(year, region, more = {}) {
   return Number(r[0].result.aggregateFields.n.integerValue);
 }
 
-const known = new Set(); // countries this instance has already listed
+const known = new Map(); // countries this instance has listed, or is listing right now
+function listRegion(year, region) {
+  const k = `${year}-${region}`;
+  if (!known.has(k)) known.set(k, firestore(':commit', { writes: [{ update: { name: `${DB}/regions/${k}`, fields: wrap({ region, year }) } }] }).catch((e) => { known.delete(k); console.error(e); }));
+  return known.get(k);
+}
 async function add({ year, id, name, region, count: n, s, at }) {
   const row = { name, count: n, region, s, at }; let mine = row;
   try {
@@ -44,15 +49,15 @@ async function add({ year, id, name, region, count: n, s, at }) {
     if (e.status !== 'ALREADY_EXISTS' && e.status !== 'FAILED_PRECONDITION') throw e;
     mine = open((await firestore(`/${list(year, 'ALL')}/scores/${id}`, null, 'GET')).fields); // sent before: the first score stands
   }
-  const k = `${year}-${region}`;
-  if (!known.has(k)) { await firestore(':commit', { writes: [{ update: { name: `${DB}/regions/${k}`, fields: wrap({ region, year }) } }] }); known.add(k); }
-  const [rank, worldRank] = await Promise.all([above(year, mine.region, mine.s), above(year, 'ALL', mine.s)]);
-  return { count: mine.count, rank: rank + 1, worldRank: worldRank + 1 };
+  await listRegion(year, region);
+  // The score is safe by now. If counting the others is slow, say so with a null instead of failing the whole post.
+  const [rank, worldRank] = await Promise.all([above(year, mine.region, mine.s), above(year, 'ALL', mine.s)].map((p) => p.then((n) => n + 1, (e) => { console.error(e); return null; })));
+  return { count: mine.count, rank, worldRank };
 }
 const memo = new Map();
 function cached(key, ms, make) { // one question to the database at a time, however many people ask
   const hit = memo.get(key); if (hit && hit.until > Date.now()) return hit.p;
-  const p = make(); memo.set(key, { p, until: Date.now() + ms }); p.catch(() => memo.delete(key)); if (memo.size > 500) memo.clear(); return p;
+  const p = make(); memo.set(key, { p, until: Date.now() + ms }); p.catch(() => memo.delete(key)); if (memo.size > 500) memo.delete(memo.keys().next().value); return p;
 }
 const regions = (year) => cached(`r${year}`, 30000, async () => {
   const rows = await firestore(':runQuery', { structuredQuery: { from: [{ collectionId: 'regions' }], where: { fieldFilter: { field: { fieldPath: 'year' }, op: 'EQUAL', value: { integerValue: String(year) } } }, limit: 60 } });

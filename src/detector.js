@@ -1,6 +1,7 @@
 // Camera + on-device body tracking. Nothing leaves the browser.
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 const abs = (p) => new URL(p, document.baseURI).href;
+export class CameraError extends Error { constructor(kind) { super(kind); this.kind = kind; } }
 let landmarker = null, loading = null, cpuOnly = false;
 
 async function load() {
@@ -15,9 +16,9 @@ async function load() {
 export function preload() { loading ??= load().catch((e) => { loading = null; throw e; }); return loading; }
 
 /** Tracking crashed mid-round: start over on the CPU while the game keeps going. */
-export function rebuild() { try { landmarker?.close(); } catch { /* already gone */ } landmarker = null; loading = null; cpuOnly = true; return preload(); }
+let rebuilt = 0;
+export function rebuild() { if (++rebuilt > 3) return Promise.reject(new CameraError('gl')); try { landmarker?.close(); } catch { /* already gone */ } landmarker = null; loading = null; cpuOnly = true; return preload(); }
 
-export class CameraError extends Error { constructor(kind) { super(kind); this.kind = kind; } }
 const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 // Ask for the shape the lens really has. A 4:3 request makes a Mac cut the sides off its 16:9 picture, which looks zoomed in.
 const WISHES = [
@@ -44,6 +45,8 @@ export async function openCamera(video, asked = askCamera()) {
   try { await video.play(); } catch (e) { if (video.srcObject !== stream) return stream; await new Promise((ok) => setTimeout(ok, 250)); await video.play().catch(() => { throw new CameraError('busy'); }); }
   return stream;
 }
+/** The cable came out, or the system took the camera away. */
+export const unplugged = (video) => video.srcObject?.getVideoTracks()[0]?.readyState === 'ended';
 export function closeCamera(video) { video.srcObject?.getTracks().forEach((t) => t.stop()); video.srcObject = null; }
 
 let lastTime = -1, lastTs = 0, scale = 0, sure = false;

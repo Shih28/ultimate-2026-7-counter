@@ -13,7 +13,6 @@ export function validTarget(target) {
     return off >= -720 && off <= 840 && off % 15 === 0;
   });
 }
-export const canStart = (now, target) => now >= target - 35 * MIN && now <= target - 3000;
 // Closed before the king is announced, so nobody can post one more than the winner.
 export const canSubmit = (now, target) => now >= target - 1500 && now <= target + REVEAL_MS - 4000;
 export const revealed = (now, target) => now >= target + REVEAL_MS;

@@ -8,8 +8,10 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
   "ratelimits": [
     { "name": "READS", "namespace_id": "6701", "simple": { "limit": 240, "period": 60 } },
-    { "name": "WRITES", "namespace_id": "6702", "simple": { "limit": 90, "period": 60 } }
+    { "name": "WRITES", "namespace_id": "6702", "simple": { "limit": 300, "period": 60 } }
   ],
   "keep_vars": true,
+  "workers_dev": false, // only the real address, so the zone's own flood rule cannot be walked around
+  "preview_urls": false,
   "observability": { "enabled": true }
 }

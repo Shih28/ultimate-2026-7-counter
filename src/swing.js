@@ -1,7 +1,7 @@
 // Counts "6-7" swaps: one hand goes up while the other comes down = 1.
 // Works on direction reversals of (left height - right height), so it does not
 // care where the hands rest or how far the player stands from the camera.
-export const MIN_SWING = 0.3;   // in shoulder widths
+export const MIN_SWING = 0.26;   // in shoulder widths
 export const MIN_GAP_MS = 70;   // faster than this is tracking jitter
 const MIN_SHARE = 0.18;         // each hand must do at least this share of the move
 

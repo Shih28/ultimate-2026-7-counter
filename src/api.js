@@ -1,12 +1,25 @@
+import { code, rivalsAbove, shift, testing, withRivals } from './testmode.js';
+import { store } from './i18n.js';
 async function call(path, body) {
-  const ctl = new AbortController(), id = setTimeout(() => ctl.abort(), 8000);
+  const ctl = new AbortController(), id = setTimeout(() => ctl.abort(), 9000);
   try {
-    const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
+    const headers = testing ? { 'X-Test-Code': code } : {};
+    const r = await fetch(path, body ? { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { headers, signal: ctl.signal });
     if (!r.headers.get('Content-Type')?.includes('json')) throw new Error('offline');
-    return await r.json();
+    const j = await r.json(); if (r.status >= 500) throw new Error('server');
+    return j;
   } finally { clearTimeout(id); }
 }
+/** A random number that stands for this device: one score each. Never shown to anyone. */
+export function device() {
+  const k = testing ? 'device-test' : 'device'; let d = store.get(k) ?? device.temp;
+  if (!d) { d = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''); device.temp = d; store.set(k, d); }
+  return d;
+}
 export const getTime = () => call('/api/time');
-export const getBoard = (region = '') => call(`/api/board?region=${region}`);
-export const startRound = (target) => call('/api/round', { target });
-export const postScore = (b) => call('/api/score', b);
+export const getBoard = async (region, target) => withRivals(await call(`/api/board?region=${region}&target=${target}${testing ? `&test=${shift}` : ''}`));
+export const startRound = (target, name) => call('/api/round', { target, name, device: device(), ...(testing && { test: shift }) });
+export async function postScore(b) {
+  const r = await call('/api/score', b);
+  return testing && r.ok ? { ...r, rank: r.rank + rivalsAbove(r.count), worldRank: r.worldRank + rivalsAbove(r.count) } : r;
+}

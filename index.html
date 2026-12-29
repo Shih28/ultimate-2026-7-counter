@@ -26,32 +26,42 @@
     <h1><span>ULTIMATE</span> <span>2026/7</span> <span>COUNTDOWN</span></h1>
     <canvas id="juggle" aria-hidden="true"></canvas>
     <div class="when">
-      <p id="untilLabel" data-t="untilYear"></p>
+      <p id="untilLabel" data-t="nextKing" hidden></p>
       <div id="count" role="timer"></div>
     </div>
-    <div class="cta">
+    <div class="cta" id="cta">
       <button id="liveBtn" class="big hot" hidden></button>
+      <button id="kingBtn" class="big" data-t="seeKing" hidden></button>
       <button id="practiceBtn" class="big" data-t="practice"></button>
       <button id="sprintBtn" class="link" data-t="sprint"></button>
       <button id="tapBtn" class="link" data-t="tap" hidden></button>
     </div>
     <p id="sub"></p>
   </section>
-  <section class="how"><ol id="how"></ol></section>
-  <section class="board">
-    <h2 data-t="board"></h2>
-    <p data-t="boardSub"></p>
-    <label class="pick"><span class="sr">Region</span><select id="region"></select></label>
+  <section class="fly" aria-hidden="true"></section>
+  <section class="board" id="board">
+    <h2 id="bTitle"></h2><p id="bSub"></p>
+    <div id="throne"></div>
+    <div id="bWho" role="status"></div>
     <ol id="rows"></ol>
-    <div id="throne" hidden></div>
-    <p id="boardMsg"></p>
+    <p id="bMine"></p>
+    <label class="pick" id="pick" hidden><span class="sr">Region</span><select id="region"></select></label>
+    <p id="bFoot"></p>
   </section>
 </main>
 
 <main id="game" class="screen" hidden>
-  <video id="cam" playsinline muted></video>
+  <video id="cam" playsinline webkit-playsinline muted autoplay disablepictureinpicture></video>
   <canvas id="stage"></canvas>
+  <ol id="steps" hidden><li data-t="step1"></li><li data-t="step2"></li><li data-t="step3"></li></ol>
   <button id="quit" class="chip" data-t="quit"></button>
+  <form id="pullCard" class="card" hidden><h2 data-t="pullTitle"></h2><p id="pullMsg"></p><button class="big hot" data-t="live"></button></form>
+  <form id="nameCard" class="card" hidden>
+    <h2 data-t="nameTitle"></h2><p data-t="nameSub"></p>
+    <input id="nick" maxlength="12" autocomplete="nickname" enterkeyhint="done">
+    <p id="nickMsg" class="msg" role="status"></p>
+    <button class="big hot" data-t="nameGo"></button><p class="note" data-t="nameNote"></p>
+  </form>
   <div id="loading" hidden><p id="loadingText"></p></div>
   <div id="camErr" class="card" hidden>
     <h2 data-t="camTitle"></h2><p id="camMsg"></p>
@@ -70,17 +80,23 @@
     <p id="resQuote"></p>
   </section>
   <form id="nameForm" hidden>
-    <label for="nick" data-t="nameLabel"></label>
-    <div class="row"><input id="nick" maxlength="12" autocomplete="nickname" enterkeyhint="send"><button class="big small" id="nameGo" data-t="nameGo"></button></div>
-    <p id="nameMsg" role="status"></p>
+    <label for="lateNick" data-t="nameTitle"></label>
+    <div class="row"><input id="lateNick" maxlength="12" autocomplete="nickname" enterkeyhint="send"><button class="big small" id="nameSend" data-t="nameSend"></button></div>
+    <p id="nameMsg" class="msg" role="status"></p>
   </form>
-  <p id="resNote"></p>
+  <p id="rank" role="status" hidden></p>
+  <button id="rankRetry" class="link" data-t="rankRetry" hidden></button>
   <form id="wishForm">
     <label for="wish" data-t="wishLabel"></label>
     <textarea id="wish" maxlength="60" rows="2"></textarea>
     <p class="note" data-t="wishNote"></p>
-    <button class="big hot" data-t="make"></button>
+    <button class="big hot" id="makeBtn" data-t="make"></button>
   </form>
+  <div id="drill" hidden>
+    <button id="drillMake" class="big hot" data-t="makeDrill"></button>
+    <button id="drillAgain" class="big" data-t="again"></button>
+    <p id="resNote" class="note"></p>
+  </div>
   <button id="resHome" class="link" data-t="home"></button>
 </main>
 
@@ -96,12 +112,14 @@
       <a id="igBtn" class="link" href="instagram://story-camera" data-t="openIg" hidden></a>
       <button id="imgBtn" class="link" data-t="saveImg"></button>
       <button id="redoBtn" class="link" data-t="makeAgain"></button>
+      <button id="moreBtn" class="link" data-t="again" hidden></button>
       <button id="againBtn" class="link" data-t="home"></button>
     </div>
   </div>
 </main>
 
 <button id="toast" hidden></button>
+<div id="gate"><canvas id="shutter" aria-hidden="true"></canvas><div class="in"><button id="enter" class="big hot" data-t="enter"></button><button id="quiet" class="link" data-t="quiet"></button></div></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <script type="module" src="/src/main.js"></script>
 </body>

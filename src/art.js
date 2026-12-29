@@ -13,6 +13,7 @@ export const LINES = {
   2: 'M22 46 C22 14 80 14 78 46 C76 70 34 88 24 114 L80 114',
   6: 'M74 24 C42 28 20 56 21 88 C22 126 80 126 80 90 C80 58 34 58 23 84',
   7: 'M20 26 L80 26 C66 52 52 82 47 116',
+  '?': 'M26 46 C26 12 78 12 76 46 C74 68 50 66 50 90',
   1: 'M34 40 L54 25 L54 116', 3: 'M24 38 C32 14 78 18 74 46 C72 62 56 66 46 67 C62 66 82 74 79 94 C75 124 30 122 22 98', 4: 'M60 116 L60 24 L20 88 L82 88',
   5: 'M76 25 L34 25 L29 64 C46 50 80 60 79 88 C78 122 32 122 22 100', 8: 'M50 68 C20 62 22 24 50 24 C78 24 80 62 50 68 C14 76 16 116 50 116 C84 116 86 76 50 68 Z', 9: 'M77 56 C77 82 22 84 21 52 C20 14 79 14 79 52 C80 84 60 112 28 116',
 };
@@ -23,7 +24,7 @@ export const LOOK = {
   0: { fill: ['#e6ff5c', C.lime, '#1fbf62'], rim: '#0c7a45', halo: C.pink },
   2: { fill: ['#e6ff5c', C.lime, '#1fbf62'], rim: '#0c7a45', halo: C.pink },
 };
-export const DRIPS = { 1: [], 3: [], 4: [], 5: [], 8: [], 9: [], 6: [[30, 112, 22], [66, 113, 34]], 7: [[47, 118, 26]], 0: [[38, 114, 28], [62, 114, 16]], 2: [[34, 114, 20], [70, 114, 32]] };
+export const DRIPS = { '?': [], 1: [], 3: [], 4: [], 5: [], 8: [], 9: [], 6: [[30, 112, 22], [66, 113, 34]], 7: [[47, 118, 26]], 0: [[38, 114, 28], [62, 114, 16]], 2: [[34, 114, 20], [70, 114, 32]] };
 
 const S = 4, PAD = 46; // sprite scale and padding in box units
 const sprites = {};
@@ -118,6 +119,29 @@ export function lettering(g, text, x, y, size, { fill = C.white, edge = C.ink, h
   g.fillStyle = fill;
   g.fillText(text, 0, 0);
   g.restore();
+}
+
+/** Flat crown sticker, w wide, sitting on x,y. */
+export function crown(g, x, y, w, rot = 0) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(w / 200, w / 200); g.lineJoin = 'round';
+  const p = new Path2D('M-88 0 L-100 -92 L-52 -48 L0 -118 L52 -48 L100 -92 L88 0 Z'), dots = [[-100, -98], [0, -126], [100, -98]];
+  for (const [lw, k] of [[42, C.pink], [24, C.ink]]) { g.strokeStyle = g.fillStyle = k; g.lineWidth = lw; g.stroke(p); for (const [a, b] of dots) { g.beginPath(); g.arc(a, b, 13 + lw / 2, 0, TAU); g.fill(); } }
+  const gr = g.createLinearGradient(0, -120, 0, 0); gr.addColorStop(0, '#fff6b0'); gr.addColorStop(0.5, C.yellow); gr.addColorStop(1, C.orange); g.fillStyle = gr; g.fill(p);
+  for (const [a, b] of dots) { g.beginPath(); g.arc(a, b, 13, 0, TAU); g.fill(); }
+  g.fillStyle = '#b34700'; g.fillRect(-86, -20, 172, 6); for (const [a, k] of [[-48, C.cyan], [0, C.pink], [48, C.cyan]]) { g.fillStyle = k; g.beginPath(); g.arc(a, -36, a ? 8 : 11, 0, TAU); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(-70, -50, 5, 18, -0.15, 0, TAU); g.fill();
+  g.restore();
+}
+
+/** Practice court: dark asphalt, painted lines. */
+export function court(g, W, H) {
+  const r = rng(12); g.save(); g.fillStyle = '#062a33'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.2)'; g.fillRect(r() * W, r() * H, 1 + r() * 3, 1 + r() * 3); }
+  const glow = g.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H * 0.42, H * 0.55); glow.addColorStop(0, 'rgba(31,213,255,.34)'); glow.addColorStop(1, 'transparent'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(168,255,42,.5)'; g.lineWidth = W * 0.013; g.strokeRect(W * 0.04, W * 0.04, W * 0.92, H - W * 0.08);
+  g.beginPath(); g.moveTo(W * 0.04, H * 0.735); g.lineTo(W * 0.96, H * 0.735); g.stroke(); g.beginPath(); g.arc(W / 2, H * 0.735, W * 0.3, 0, TAU); g.stroke();
+  g.globalCompositeOperation = 'destination-over'; g.restore();
+  g.save(); for (let i = 0; i < 260; i++) { g.fillStyle = 'rgba(6,42,51,.55)'; g.fillRect(r() * W, r() * H, 4 + r() * 26, 2 + r() * 5); } g.restore(); // worn paint
 }
 
 /** Night-time brick wall with overspray. */

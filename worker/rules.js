@@ -2,6 +2,7 @@
 export const ROUND_MS = 67000;
 export const MAX_PER_SEC = 10;
 export const SEASONS = [2027, 2037];
+export const REVEAL_MS = 180000; // the king is announced this long after local midnight
 const MIN = 60000;
 
 /** target must be local midnight of a season's New Year in a real UTC offset. */
@@ -13,7 +14,12 @@ export function validTarget(target) {
   });
 }
 export const canStart = (now, target) => now >= target - 35 * MIN && now <= target - 3000;
-export const canSubmit = (now, target) => now >= target - 1500 && now <= target + 60 * MIN;
+// Closed before the king is announced, so nobody can post one more than the winner.
+export const canSubmit = (now, target) => now >= target - 1500 && now <= target + REVEAL_MS - 4000;
+export const revealed = (now, target) => now >= target + REVEAL_MS;
+export const yearOf = (target) => new Date(target + 86400000).getUTCFullYear();
+/** Higher is better. Same count: whoever got there first. */
+export const sortKey = (count, times) => count * 100000 + 99999 - Math.min(99999, Math.max(0, Math.round(times.at(-1) ?? 99999)));
 
 /** times: ms offsets of each swap from the start of the round. Returns null or a reason. */
 export function checkScore({ count, times }) {

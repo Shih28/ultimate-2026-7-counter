@@ -1,8 +1,8 @@
 // Renders the 1080x1920 Instagram Story video on the device.
-import { C, FONT, grade, lettering, wall } from './art.js';
+import { C, FONT, court, crown, grade, lettering, splat, wall } from './art.js';
 import { F, finaleBack, finaleFront, handDigits, useStage } from './scene.js';
 import { Stage } from './stage3d.js';
-import { BPM, bar, finaleSound, sfx } from './audio.js';
+import { BPM, bar, endSound, finaleSound, sfx } from './audio.js';
 import { CROP } from './recorder.js';
 
 const W = 1080, H = 1920, FPS = 30;
@@ -25,33 +25,42 @@ export function wrap(g, text, max, lines) {
 /** Fetch the encoder early, so a flaky network or a new release at midnight cannot break the export. */
 export const warmUp = () => { import('mediabunny').catch(() => {}); if (typeof AudioEncoder === 'undefined') import('@mediabunny/aac-encoder').catch(() => {}); };
 
-/** d: { frames, count, tier:{name,color}, wish, quote, site, playMs } */
+/** d.kind: 'live' (default), 'king' (crown template), 'practice' (no New Year, no finale, own background).
+ *  d: { frames, count, tier:{name,color}, wish, quote, site, playMs } */
 export class Story {
   constructor(d) {
     this.d = d;
     const shot = d.frames.filter((f) => f.blob || f.flat);
     this.a = shot.filter((f) => f.t < -10000); this.b = shot.filter((f) => f.t >= -10000 && f.t < 0); this.f = shot.filter((f) => f.t >= 0);
     this.ta = Math.min(5, this.a.length / 14); this.tb = this.b.length ? Math.max(1.5, Math.min(4.2, this.b.length / 18)) : 0;
-    this.zero = this.ta + this.tb; this.duration = this.zero + FIN + OUT;
+    this.zero = this.ta + this.tb; this.kind = d.kind ?? 'live'; this.fin = this.kind === 'practice' ? 0.9 : FIN; this.score = this.kind === 'practice' ? 0.35 : SCORE; this.duration = this.zero + this.fin + OUT;
     this.images = new Map();
   }
   async prepare() {
-    const text = [this.d.wish, this.d.quote, this.d.tier.name].join('') + '「」';
+    const text = [this.d.wish, this.d.quote, this.d.tier.name, this.d.nick].join('') + '「」敬上';
     await Promise.allSettled([document.fonts.load(`40px 'Titan One'`), document.fonts.load(`900 40px 'Chiron GoRound TC'`, text)]);
-    const bg = (this.bg = canvas(W, H)), g = bg.getContext('2d'); wall(g, W, H, 2027);
-    lettering(g, 'ULTIMATE 2026/7', W / 2, 270, 74, { fill: C.white, rot: -0.02, depth: 0.05 });
-    g.fillStyle = C.yellow; g.save(); g.translate(W / 2, WIN.y + WIN.h / 2); g.rotate(0.012); g.beginPath(); g.roundRect(-WIN.w / 2 - 20, -WIN.h / 2 - 20, WIN.w + 40, WIN.h + 40, 34); g.fill(); g.restore();
+    const bg = (this.bg = canvas(W, H)), g = bg.getContext('2d'), kind = this.kind, zh = this.d.lang !== 'en';
+    if (kind === 'practice') { court(g, W, H); lettering(g, zh ? '手速特訓中' : 'HAND SPEED TRAINING', W / 2, 262, zh ? 92 : 70, { fill: C.lime, rot: -0.02, depth: 0.06 }); }
+    else if (kind === 'king') { wall(g, W, H, 2036, true); this.rays(g); }
+    else { wall(g, W, H, 2027); lettering(g, 'ULTIMATE 2026/7', W / 2, 270, 74, { fill: C.white, rot: -0.02, depth: 0.05 }); }
+    const edge = g.createLinearGradient(0, WIN.y, 0, WIN.y + WIN.h); if (kind === 'king') [['#fff6b0', 0], [C.yellow, 0.35], [C.orange, 0.7], ['#fff6b0', 1]].forEach(([k, at]) => edge.addColorStop(at, k)); const b = kind === 'king' ? 34 : 20;
+    g.fillStyle = kind === 'king' ? edge : kind === 'practice' ? C.cyan : C.yellow; g.save(); g.translate(W / 2, WIN.y + WIN.h / 2); g.rotate(kind === 'king' ? 0 : 0.012); g.beginPath(); g.roundRect(-WIN.w / 2 - b, -WIN.h / 2 - b, WIN.w + b * 2, WIN.h + b * 2, 34); g.fill(); g.restore();
     g.fillStyle = C.ink; g.beginPath(); g.roundRect(WIN.x - 12, WIN.y - 12, WIN.w + 24, WIN.h + 24, 26); g.fill();
     this.wishArt = this.makeWish();
     try { this.stage = new Stage(canvas(16, 16)); } catch { this.stage = null; } // its own renderer, so the page keeps moving
   }
+  rays(g) { // gold light behind the champion
+    g.save(); g.translate(W / 2, WIN.y + WIN.h / 2); const q = g.createRadialGradient(0, 0, 300, 0, 0, 1250); q.addColorStop(0, C.yellow); q.addColorStop(0.55, C.orange); q.addColorStop(1, 'rgba(255,45,135,0)'); g.fillStyle = q; g.globalAlpha = 0.62;
+    for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.2832; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - 0.085) * 1500, Math.sin(a - 0.085) * 1500); g.lineTo(Math.cos(a + 0.085) * 1500, Math.sin(a + 0.085) * 1500); g.fill(); } g.restore();
+  }
   makeWish() {
-    const c = canvas(W, 260), g = c.getContext('2d'), text = this.d.wish ? `「${this.d.wish}」` : this.d.quote;
+    const c = canvas(W, 260), g = c.getContext('2d'), text = this.d.wish && this.kind !== 'practice' ? (this.d.lang === 'en' ? `“${this.d.wish}”` : `「${this.d.wish}」`) : this.d.quote;
     let size = 72, rows;
     for (; size > 38; size -= 4) { g.font = `900 ${size}px ${FONT}`; rows = wrap(g, text, 880, 9); if (rows.length * size * 1.25 <= 190) break; }
     rows = wrap(g, text, 880, Math.max(1, Math.floor(200 / (size * 1.25))));
     const y0 = 105 - ((rows.length - 1) * size * 1.25) / 2;
-    rows.forEach((r, i) => lettering(g, r, W / 2, y0 + i * size * 1.25, size, { fill: C.white, depth: 0.05 }));
+    g.font = `900 ${size}px ${FONT}`; rows.forEach((r, i) => lettering(g, r, W / 2, y0 + i * size * 1.25, size, { fill: C.white, depth: 0.05 }));
+    if (this.d.wish && this.d.nick && this.kind !== 'practice') { const end = Math.min(W - 90, W / 2 + Math.max(...rows.map((q) => g.measureText(q).width)) / 2); lettering(g, this.d.lang === 'en' ? `From ${this.d.nick}` : `${this.d.nick} 敬上`, end, y0 + (rows.length - 1) * size * 1.25 + size * 0.62 + 34, 42, { fill: C.yellow, align: 'right', depth: 0.05 }); }
     return c;
   }
   frameAt(t) { // which stored frame belongs to story time t
@@ -71,22 +80,22 @@ export class Story {
     return this.images.get(f);
   }
   async draw(g, t) {
-    const { count, tier } = this.d, f = this.frameAt(t), img = await this.image(f), z = t - this.zero, before = useStage(this.stage);
+    const { count, tier } = this.d, f = this.frameAt(t), img = await this.image(f), z = t - this.zero, before = useStage(this.stage), drill = this.kind === 'practice', king = this.kind === 'king';
     try {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(this.bg, 0, 0);
     const pt = (p, dx) => (p ? { x: Math.min(0.94, Math.max(0.06, p.x)) * WIN.w, y: Math.min(0.98, Math.max(0.2, p.y)) * WIN.h } : { x: WIN.w * dx, y: WIN.h * 0.62 });
     const size = Math.min(WIN.w * 0.3, Math.max(WIN.w * 0.17, (f?.size ?? 0.2) * WIN.h));
     g.save(); g.beginPath(); g.roundRect(WIN.x, WIN.y, WIN.w, WIN.h, 18); g.clip();
     g.fillStyle = C.wall; g.fillRect(WIN.x, WIN.y, WIN.w, WIN.h);
-    if (img) { g.drawImage(img, WIN.x, WIN.y, WIN.w, WIN.h); grade(g, WIN.x, WIN.y, WIN.w, WIN.h, 1 - Math.min(1, Math.max(0, (z - F.go2) / 0.8))); } // full colour is the reward for making it to 2027
+    if (img) { g.drawImage(img, WIN.x, WIN.y, WIN.w, WIN.h); grade(g, WIN.x, WIN.y, WIN.w, WIN.h, 1 - Math.min(1, Math.max(0, (z - (drill ? 0 : F.go2)) / 0.8))); } // full colour is the reward for making it to 2027
     g.translate(WIN.x, WIN.y);
     const ref = this.f[0] ?? f, st = { L: pt(ref?.L, 0.3), R: pt(ref?.R, 0.7), size };
     if (f && ref && f.L && ref.L) { const mid = (f.L.y + f.R.y) / 2; st.bobL = (f.L.y - mid) * 1.6; st.bobR = (f.R.y - mid) * 1.6; }
     const ft = Math.min(z, FIN + OUT);
-    if (z >= 0) finaleBack(g, ft, WIN.w, WIN.h, st);
-    else handDigits(g, pt(f?.L, 0.3), pt(f?.R, 0.7), size, { W: WIN.w, H: WIN.h, spin: f?.spin ?? [0, 0], energy: f?.energy ?? 0, t, pulse: f && f.count !== this.lastCount ? 1 : 0 });
+    if (z >= 0 && !drill) finaleBack(g, ft, WIN.w, WIN.h, st);
+    else if (z < this.score || !drill) handDigits(g, pt(f?.L, 0.3), pt(f?.R, 0.7), size, { W: WIN.w, H: WIN.h, spin: f?.spin ?? [0, 0], energy: f?.energy ?? 0, t, pulse: f && f.count !== this.lastCount ? 1 : 0 });
     g.restore();
-    if (z >= 0) { // the finale is allowed to burst out of the frame
+    if (z >= 0 && !drill) { // the finale is allowed to burst out of the frame
       const s = W / WIN.w; g.save(); g.translate(0, WIN.y - (WIN.h * (s - 1)) / 2); g.scale(s, s);
       const wide = (p) => ({ x: (p.x + WIN.x) / s, y: (p.y + (WIN.h * (s - 1)) / 2) / s });
       finaleFront(g, ft, WIN.w, WIN.h, { ...st, words: z < SCORE, L: wide(st.L), R: wide(st.R), size: size / s, view: { x: 0, y: -(WIN.y - (WIN.h * (s - 1)) / 2) / s, w: W / s, h: H / s } }); g.restore();
@@ -94,9 +103,15 @@ export class Story {
     const n = z >= 0 ? count : f?.count ?? 0, pop = n !== this.lastCount ? 1.12 : 1; this.lastCount = n;
     if (z < 0 && f) lettering(g, String(Math.max(0, Math.ceil(-f.t / 1000))), W - 180, WIN.y + 90, 110, { fill: f.t > -10000 ? C.pink : C.white, depth: 0.06 });
     if (z < 0) this.plate(g, n, tier, pop);
-    else if (z > SCORE) { const k = Math.min(1, (z - SCORE) / 0.18), q = z - SCORE - 0.18; this.plate(g, n, tier, (1.7 - 0.7 * k) * 1.25 + (q > 0 ? Math.sin(q * 26) * Math.exp(-q * 7) * 0.2 : 0), k); lettering(g, tier.name, W / 2, WIN.y + WIN.h + 146, 54, { fill: tier.color, depth: 0.05, max: 860, alpha: Math.min(1, Math.max(0, q / 0.2)) }); }
-    g.drawImage(this.wishArt, 0, 1408);
-    lettering(g, this.d.site, W / 2, 1668, 34, { fill: C.cyan, depth: 0.05 });
+    else if (z > this.score) {
+      const k = Math.min(1, (z - this.score) / 0.18), q = z - this.score - 0.18, hit = (1.7 - 0.7 * k) * 1.25 + (q > 0 ? Math.sin(q * 26) * Math.exp(-q * 7) * 0.2 : 0), seen = Math.min(1, Math.max(0, q / 0.2));
+      if (drill) { splat(g, W / 2, WIN.y + WIN.h * 0.46, 900 * k, C.pink, 1, 0.3); lettering(g, String(n), W / 2, WIN.y + WIN.h * 0.46, 380, { fill: ['#fff6b0', C.yellow, C.orange], halo: C.ink, scale: hit / 1.25, alpha: k, max: 800 }); }
+      else this.plate(g, n, tier, hit, k);
+      lettering(g, king ? (this.d.lang === 'en' ? '67 KING OF A GENERATION' : '這個世代的 67 王') : tier.name, W / 2, WIN.y + WIN.h + (king ? 176 : drill ? 104 : 146), king ? 84 : drill ? 120 : 54, { fill: king ? ['#fff6b0', C.yellow, C.orange] : tier.color, depth: 0.05, max: 920, alpha: seen });
+    }
+    if (king) { const sway = Math.sin(t * 2.4) * 0.03; crown(g, W / 2, WIN.y + 34, 300, sway); }
+    g.drawImage(this.wishArt, 0, king ? 1476 : drill ? 1440 : 1408);
+    lettering(g, this.d.site, W / 2, 1840, 40, { fill: C.cyan, depth: 0.05 });
     } finally { useStage(before); }
   }
   dispose() { this.stage?.dispose(); this.stage = null; }
@@ -113,12 +128,12 @@ export class Story {
     const len = 240 / BPM; // bars end exactly on zero
     for (let i = 0, t = this.zero - len; t > -len; t -= len, i++) if (t >= 0) bar(ac, m, t, BPM, i, i === 0 ? 1 : 0.5); else if (this.zero > 1) for (let b = 0; b < 4; b++) { const k = t + (b * len) / 4; if (k >= 0) sfx.kick(ac, m, k, 0.7); }
     [3, 2, 1].forEach((s) => { const t = this.zero - s * 0.42; if (t > 0) sfx.tick(ac, m, t, s === 1); });
-    finaleSound(ac, m, this.zero); sfx.hit(ac, m, this.zero + SCORE + 0.16, 0.9); sfx.egg(ac, m, this.zero + SCORE + 0.3);
-    for (let i = 2; i < 4; i++) bar(ac, m, this.zero + 3.3 + i * len, BPM, i, 1);
+    if (this.kind === 'practice') { endSound(ac, m, this.zero); sfx.hit(ac, m, this.zero + this.score + 0.16, 0.9); for (let i = 0; i < 2; i++) bar(ac, m, this.zero + len / 4 + i * len, BPM, i, 1); }
+    else { finaleSound(ac, m, this.zero); sfx.hit(ac, m, this.zero + SCORE + 0.16, 0.9); sfx.egg(ac, m, this.zero + SCORE + 0.3); for (let i = 2; i < 4; i++) bar(ac, m, this.zero + 3.3 + i * len, BPM, i, 1); }
     m.gain.setValueAtTime(0.75, this.duration - 0.8); m.gain.linearRampToValueAtTime(0, this.duration - 0.02);
     return ac.startRendering();
   }
-  async poster(type = 'image/jpeg') { const c = canvas(W, H); await this.draw(c.getContext('2d'), this.zero + FIN + 1); return new Promise((r) => c.toBlob(r, type, 0.92)); }
+  async poster(type = 'image/jpeg') { const c = canvas(W, H); await this.draw(c.getContext('2d'), this.zero + this.fin + 1); return new Promise((r) => c.toBlob(r, type, 0.92)); }
 
   /** Returns a Blob. Throws 'novideo' when this browser cannot encode. */
   async export(onProgress = () => {}, signal) {

@@ -41,6 +41,9 @@ export function finaleSound(ac, o, t0) {
   for (let i = 0; i < 2; i++) bar(ac, o, t0 + F.go2 + (i * 240) / BPM, BPM, i, 1);
 }
 
+/** Practice ends with a bell, not with New Year. */
+export function endSound(ac, o, t0) { sfx.hit(ac, o, t0, 0.7); [880, 1174.7, 1760].forEach((f, i) => tone(ac, o, t0 + 0.05 + i * 0.09, { f, len: 0.3, peak: 0.14, type: 'square' })); sfx.spray(ac, o, t0 + 0.3); }
+
 let ac = null, master = null, timer = 0, next = 0, n = 0, heatFn = null;
 export let muted = false;
 export function unlock() {
@@ -50,11 +53,14 @@ export function unlock() {
   } catch { ac = null; }
 }
 export function setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.02); }
-export const play = (name, ...a) => { if (ac?.state === 'running') sfx[name](ac, master, ac.currentTime + 0.005, ...a); };
-export const playFinale = () => { if (ac?.state === 'running') finaleSound(ac, master, ac.currentTime + 0.01); };
+export const play = (name, ...a) => { nudge(); if (ac?.state === 'running') sfx[name](ac, master, ac.currentTime + 0.005, ...a); };
+/** iPhones pause the sound when the camera opens or a call comes in. */
+const nudge = () => { if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); };
+export const playEnd = () => { nudge(); if (ac?.state === 'running') endSound(ac, master, ac.currentTime + 0.01); };
+export const playFinale = () => { nudge(); if (ac?.state === 'running') finaleSound(ac, master, ac.currentTime + 0.01); };
 export function startBeat(getHeat) {
   stopBeat(); if (!ac) return; heatFn = getHeat; n = 0; next = ac.currentTime + 0.05;
-  const run = () => { if (ac.state !== 'running') return; if (next < ac.currentTime) next = ac.currentTime + 0.05; while (next < ac.currentTime + 0.35) { const h = heatFn(), b = BPM * (h >= 1 ? 1.3 : 1); bar(ac, master, next, b, n++, h); next += 240 / b; } };
+  const run = () => { if (ac.state !== 'running') return nudge(); if (next < ac.currentTime) next = ac.currentTime + 0.05; while (next < ac.currentTime + 0.35) { const h = heatFn(), b = BPM * (h >= 1 ? 1.3 : 1); bar(ac, master, next, b, n++, h); next += 240 / b; } };
   run(); timer = setInterval(run, 100);
 }
 export function stopBeat() { clearInterval(timer); timer = 0; }

@@ -128,7 +128,7 @@ export function finaleFront(g, t, W, H, st) {
   const bob = seg(t, F.text, F.text + 0.5), bL = clamp((st.bobL ?? 0) * D, -D * 0.3, D * 0.3) * bob, bR = clamp((st.bobR ?? 0) * D, -D * 0.3, D * 0.3) * bob;
   const [qx, qy] = shakeAt(t, D);
   g.save(); g.translate(qx, qy);
-  if (stage) { stage.finale(t, W, H, { ...st, bobL: (st.bobL ?? 0) * bob, bobR: (st.bobR ?? 0) * bob }); stage.blit(g, W, H, st.view); if (st.words !== false || t < F.text) words2d(g, t, W, cx, cy, D); g.restore(); return; }
+  if (stage) { stage.finale(t, W, H, { ...st, bobL: (st.bobL ?? 0) * bob, bobR: (st.bobR ?? 0) * bob }); stage.blit(g, W, H, st.view); if (st.words !== false || t < F.text) words2d(g, t, W, cx, cy, D, st.view ? 1e9 : H); g.restore(); return; }
   const away = Math.sign(R.x - L.x) || 1, back = { x: L.x - away * D * 0.35, y: L.y + D * 0.08 }, contact = { x: R.x - away * D * 0.5, y: R.y };
 
   if (t < F.hit1) { // 6 lets go of the hand, winds up, dashes
@@ -204,9 +204,9 @@ function dust(g, x, y, D, u) {
   g.restore();
 }
 
-function words2d(g, t, W, cx, cy, D) {
+function words2d(g, t, W, cx, cy, D, H) {
   const ko = seg(t, F.go1 + 0.02, F.go1 + 0.14);
   if (ko > 0 && t < F.d1 - 0.07) lettering(g, 'K.O.!', cx, Math.max(D * 0.62, cy - D * 1.35), D * 0.9, { fill: [C.yellow, C.orange], halo: C.pink, rot: -0.08, scale: lerp(2.4, 1, outCubic(ko)), alpha: ko });
   const k = seg(t, F.text, F.text + 0.22);
-  if (k > 0) lettering(g, 'HAPPY NEW YEAR', cx, cy + D * 1.12, D * 0.38, { fill: [C.white, C.yellow], halo: C.pink, rot: -0.035, scale: lerp(1.8, 1, outCubic(k)), alpha: k, max: W * 0.88 });
+  if (k > 0) lettering(g, 'HAPPY NEW YEAR', cx, Math.min(H - D * 0.3, cy + D * 1.12), D * 0.38, { fill: [C.white, C.yellow], halo: C.pink, rot: -0.035, scale: lerp(1.8, 1, outCubic(k)), alpha: k, max: W * 0.88 });
 }

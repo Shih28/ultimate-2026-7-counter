@@ -3,19 +3,24 @@ import { aura, calm, demoHands, useStage } from './scene.js';
 import { getStage } from './stage3d.js';
 import * as audio from './audio.js';
 import * as api from './api.js';
-import { LOBBY_MS, ROUND_MS, now, season, setServerTime, split } from './clock.js';
+import { LOBBY_MS, PULL_MS, REVEAL_MS, ROUND_MS, lastMidnight, now, season, setServerTime, split } from './clock.js';
 import { lang, regionName, setLang, store, t } from './i18n.js';
 import { pop, wipeTo } from './fx.js';
 import { tierFor } from './tiers.js';
-import { CameraError, preload } from './detector.js';
+import { CameraError, askCamera, closeCamera, preload } from './detector.js';
+import { drawGate } from './gate.js';
+import { cleanName, isBadName } from '../worker/names.js';
+import { testing } from './testmode.js';
 import { playRound } from './game.js';
 import { Story, warmUp } from './story.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const inApp = /Instagram|FBAN|FBAV|Line\/|MicroMessenger|Threads/i.test(navigator.userAgent);
-let screen = 'home', makeP = 0, country = null, region = '', last = null, myRow = null, story = null, clip = null, clipUrl = '', job = null;
+let screen = 'home', makeP = 0, country = null, region = '', last = null, gated = true, story = null, clip = null, clipUrl = '', job = null;
 
+const keep = { get: (k) => { try { return JSON.parse(store.get(K(k))); } catch { return null; } }, set: (k, v) => store.set(K(k), JSON.stringify(v)) }, K = (k) => (testing ? `test-${k}` : k);
+const clockText = (ms) => { const p = split(ms); return `${p.m + p.h * 60}:${String(p.s).padStart(2, '0')}`; };
 const show = (name) => wipeTo(() => { for (const s of ['home', 'game', 'result', 'story']) $(s).hidden = s !== name; screen = name; $('bar').hidden = name === 'game'; $('three').hidden = name === 'game'; $('three').style.opacity = ''; shownAt = performance.now(); diveAt = 0; document.body.classList.remove('entering'); scrollTo(0, 0); window.dispatchEvent(new Event('resize')); });
 
 // ------------------------------------------------------------ words
@@ -23,8 +28,7 @@ function words() {
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
   document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
   $('lang').textContent = t('lang'); $('lang').lang = lang === 'zh' ? 'en' : 'zh-Hant'; $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn');
-  $('nick').placeholder = t('namePh'); $('wish').placeholder = t('wishPh');
-  $('how').replaceChildren(...t('how').map((s) => { const li = el('li'); li.append(el('span', '', s)); return li; }));
+  $('nick').placeholder = $('lateNick').placeholder = t('namePh'); $('wish').placeholder = t('wishPh');
   countKey = ''; if (last) fillResult(); drawBoard();
 }
 
@@ -41,9 +45,9 @@ const ptr = { x: 0, y: 0, sx: 0, sy: 0 }; let diveAt = 0, shownAt = 0;
 addEventListener('pointermove', (e) => { ptr.x = (e.clientX / innerWidth) * 2 - 1; ptr.y = (e.clientY / innerHeight) * 2 - 1; });
 addEventListener('deviceorientation', (e) => { if (e.gamma == null) return; ptr.x = Math.max(-1, Math.min(1, e.gamma / 25)); ptr.y = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); });
 function hero3d(ts) {
-  const r = $('juggle').getBoundingClientRect(), k = 0.07, sc = scrollY / innerHeight; ptr.sx += (ptr.x - ptr.sx) * k; ptr.sy += (ptr.y - ptr.sy) * k;
-  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { y: r.top + scrollY + r.height / 2, h: r.height }, scroll: sc, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 6.2, throne: !$('throne').hidden });
-  document.querySelectorAll('.how span').forEach((e, i) => { e.style.opacity = Math.min(1, Math.max(0, 1.6 - Math.abs(sc - i - 1) * 3)); });
+  const r = $('juggle').getBoundingClientRect(), k = 0.07, top = $('board').offsetTop, p = scrollY / (top / 2); ptr.sx += (ptr.x - ptr.sx) * k; ptr.sy += (ptr.y - ptr.sy) * k;
+  const scroll = p < 1 ? p * 3 : 3 + Math.min(1, p - 1); // one wordless flight, then the board
+  stage.home((ts - born) / 1000, ts / 1000, { W: innerWidth, H: innerHeight, rect: { y: r.top + scrollY + r.height / 2, h: r.height }, scroll, px: ptr.sx, py: ptr.sy, dive: diveAt ? Math.min(1, (ts - diveAt) / 420) : 0, poke: Math.min(1, Math.max(0, (ts - poke) / 700)), beat: 5.2, throne: bust, slide: Math.max(0, scrollY - top) });
   document.body.classList.toggle('entering', ts - born < 1500 && !calm);
 }
 function hero(ts) {
@@ -64,95 +68,153 @@ function resultNumber(ts) {
   splat(g, W / 2, H / 2, Math.min(W * 1.05, H * 1.75) * (0.75 + 0.25 * k + slam * 0.08), col === C.pink ? C.cyan : C.pink, 1, 0.3);
   lettering(g, String(n), W / 2, H * 0.5, H * 0.72, { fill: col === C.pink ? C.yellow : col, scale: 1 + slam * 0.25, rot: -0.03, max: W * 0.8 });
 }
+let gateAt = performance.now() / 1000;
 const tick = (ts) => {
-  if (screen === 'home') { hero(ts); countdown(); } else if (screen === 'result') resultNumber(ts); else if (screen === 'story') { if (!$('making').hidden) makingArt(ts); else room('ready', ts); }
+  requestAnimationFrame(tick);
+  if (gated) { const [g, W, H] = fit($('shutter')); drawGate(g, W, H, ts / 1000 - gateAt); }
+  if (screen === 'home') { if (!gated) hero(ts); countdown(); boardClock(); } else if (screen === 'result') { resultNumber(ts); rankClock(); } else if (screen === 'story') { if (!$('making').hidden) makingArt(ts); else room('ready', ts); }
   midnight();
-  toast(); requestAnimationFrame(tick);
+  toast();
 };
 
 // ------------------------------------------------------------ countdown and doors
 let countKey = '', soonSnooze = 0;
-let ticket = { target: 0, id: null, busy: false, next: 0 };
+const named = { target: 0, id: null }, blank = { target: 0, id: null }; // round tickets: one signed with the player's name, one without as a spare
+let asking = false, nextAsk = 0, nick = '';
 function getTicket() { // asked for early and at a random moment, so midnight is not one big stampede
-  const { target } = season(), left = target - now(); if (ticket.target !== target) ticket = { target, id: null, busy: false, next: now() + (left > 180000 ? Math.random() * 25000 : 0) };
-  if (ticket.id || ticket.busy || now() < ticket.next || left > LOBBY_MS || left < 3500) return;
-  const mine = ticket; mine.busy = true;
-  api.startRound(target).then((r) => { if (r.ok) mine.id = r.round; }, () => {}).finally(() => { mine.busy = false; mine.next = now() + 2500 + Math.random() * 2500; });
+  const { target } = season(), left = target - now(); if (blank.target !== target) { Object.assign(blank, { target, id: null }); Object.assign(named, { target, id: null }); nextAsk = now() + (left > 180000 ? Math.random() * 25000 : 0); }
+  const want = nick && named.id === null ? named : blank.id === null ? blank : null;
+  if (!want || asking || now() < nextAsk || left > LOBBY_MS || left < 3500) return; asking = true;
+  api.startRound(target, want === named ? nick : '').then((r) => { if (r.ok && want.target === target) want.id = r.round; }, () => {}).finally(() => { asking = false; nextAsk = want.id ? 0 : now() + 2500 + Math.random() * 2500; });
 }
 const liveOpen = () => { const { target } = season(); const left = target - now(); return left <= LOBBY_MS && left > 0; };
+/** A live round this device started and lost sight of: a reload, a crash, a stray tap on Quit. */
+const cutOff = () => { const c = keep.get('live'), { target } = season(); return c?.target === target && target - now() < ROUND_MS && target - now() > 4000 ? c : null; };
 function countdown() {
-  const { year, target } = season(), left = target - now(), p = split(left), years = Math.floor(p.d / 365.25), key = `${p.d}:${p.h}:${p.m}:${p.s}:${liveOpen()}:${lang}`;
+  const { year, target } = season(), left = target - now(), p = split(left), years = Math.floor(p.d / 365.25), open = liveOpen(), tight = open && left < PULL_MS, key = `${p.d}:${p.h}:${p.m}:${p.s}:${open}:${lang}:${noCamera}`;
   if (key === countKey) return; countKey = key;
   const parts = years ? [[years, 'y'], [Math.floor(p.d - years * 365.25), 'd'], [p.h, 'h'], [p.m, 'm'], [p.s, 's']] : [...(p.d ? [[p.d, 'd']] : []), [p.h, 'h'], [p.m, 'm'], [p.s, 's']];
   const box = $('count');
   if (box.children.length !== parts.length || box.dataset.lang !== lang) { box.dataset.lang = lang; box.replaceChildren(...parts.map(([, u]) => { const d = el('div'); d.append(el('b'), el('small', '', t(u))); return d; })); }
   parts.forEach(([v, u], i) => { const b = box.children[i].firstChild, s = u === 'd' || u === 'y' ? String(v) : String(v).padStart(2, '0'); box.children[i].lastChild.textContent = t(u); if (b.textContent !== s) { b.textContent = s; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); } });
-  const open = liveOpen(); box.classList.toggle('soon', open);
-  $('liveBtn').hidden = !open; $('liveBtn').textContent = t('live');
-  const tight = open && left < ROUND_MS + 95000; $('practiceBtn').hidden = $('sprintBtn').hidden = tight; $('tapBtn').hidden = !noCamera || tight;
-  $('sub').textContent = t(open ? 'sub_live' : year === 2027 ? 'sub_wait' : 'sub_after');
+  const over = year !== 2027, back = open && cutOff(), cls = (id, big) => { $(id).className = big ? 'big' : 'link'; };
+  box.classList.toggle('soon', open); $('untilLabel').hidden = !over;
+  $('liveBtn').hidden = !open; $('liveBtn').textContent = t(back ? 'rejoin' : 'live');
+  $('kingBtn').hidden = !over; $('practiceBtn').hidden = tight; $('sprintBtn').hidden = tight || over; $('tapBtn').hidden = !noCamera || tight;
+  $('practiceBtn').textContent = t(over ? 'train' : 'practice'); cls('practiceBtn', !open && !over);
+  $('sub').textContent = t(back ? 'sub_rejoin' : open ? 'sub_live' : over ? 'sub_after' : 'sub_wait');
 }
-function toast() { const open = liveOpen() && (screen === 'result' || screen === 'story') && now() > soonSnooze; if ($('toast').hidden === open) $('toast').hidden = !open; if (open) { const p = split(season().target - now()), s = t('liveSoon', { t: `${p.m}:${String(p.s).padStart(2, '0')}` }); if ($('toast').textContent !== s) $('toast').textContent = s; } }
+function toast() { const open = liveOpen() && (screen === 'result' || screen === 'story') && now() > soonSnooze; if ($('toast').hidden === open) $('toast').hidden = !open; if (open) { const s = t('liveSoon', { t: clockText(season().target - now()) }); if ($('toast').textContent !== s) $('toast').textContent = s; } }
 
 // ------------------------------------------------------------ leaderboard
-let board = null, boardState = 'loading';
+// Three faces: a vacancy before midnight, "counting" for three minutes, then the king.
+let board = null, boardState = 'off', bust = 'empty', bustKey = '', boardAt = 0;
+const boardMode = () => { const m = lastMidnight(); return !m ? 'hire' : now() < m + REVEAL_MS ? 'count' : 'king'; };
+const myEntry = () => { const e = keep.get('mine'); return e?.target === lastMidnight() ? e : null; };
 async function loadBoard(r = region) {
-  region = r; boardState = 'loading'; drawBoard();
-  try { const b = await api.getBoard(r); if (region !== r) return; board = b; region = b.region; boardState = 'ok'; } catch { boardState = 'off'; }
-  drawBoard();
+  if (boardMode() !== 'king') return drawBoard();
+  const target = lastMidnight(); region = r; boardState = 'loading'; boardAt = now(); drawBoard();
+  try { const b = await api.getBoard(r, target); if (region !== r || target !== lastMidnight()) return; board = b; region = b.region; boardState = b.open ? 'ok' : 'off'; } catch { boardState = 'off'; }
+  drawBoard(); if (screen === 'result') fillRank();
+}
+/** Moves from one face to the next on time, and tries again when the board could not be reached. */
+function boardClock() {
+  const mode = boardMode(); if (mode !== bustKey) { bustKey = mode; board = null; boardState = 'off'; boardAt = 0; if (mode === 'king') loadBoard(region); else drawBoard(); }
+  if (mode === 'king' && boardState !== 'loading' && now() - boardAt > (boardState === 'ok' ? 60000 : 8000) && !document.hidden) loadBoard(region);
 }
 function drawBoard() {
-  const list = [...new Set([country, region, ...(board?.regions ?? []).map((x) => x.region)].filter((x) => x && x !== 'ALL'))], num = Object.fromEntries((board?.regions ?? []).map((x) => [x.region, x.players]));
-  $('region').replaceChildren(...['ALL', ...list].map((c) => { const o = el('option', '', regionName(c) + (num[c] ? ` (${t('players', { n: num[c] })})` : '')); o.value = c; o.selected = c === region; return o; }));
-  $('region').parentElement.hidden = boardState === 'off';
-  const rows = boardState === 'ok' ? board.rows : [];
-  $('rows').replaceChildren(...rows.map((r, i) => { const li = el('li', r.id === myRow ? 'me' : ''); li.style.setProperty('--i', Math.min(i, 14)); li.append(el('span', 'no', i + 1), el('span', 'nm', region === 'ALL' ? `${r.name} · ${regionName(r.region)}` : r.name), el('span', 'ct', r.count)); return li; }));
-  $('boardMsg').textContent = boardState === 'loading' ? t('boardLoading') : boardState === 'off' ? t('boardOff') : rows.length ? '' : t('boardEmpty'); $('throne').hidden = boardState !== 'ok' || rows.length > 0 || !stage;
+  const mode = boardMode(), rows = mode === 'king' && board?.open ? board.rows : [], king = rows[0], empty = mode === 'king' && boardState === 'ok' && !king, waiting = mode === 'king' && !board;
+  const [title, sub, foot] = mode === 'hire' ? ['hireTitle', 'hireSub', 'hireFoot'] : mode === 'count' ? ['countTitle', 'countSub', 'countFoot'] : ['kingTitle', empty ? 'nobodySub' : waiting ? (boardState === 'loading' ? 'boardLoading' : 'boardOff') : 'kingSub', 'kingFoot'];
+  $('bTitle').textContent = t(empty ? 'nobody' : title); $('bSub').textContent = t(sub); $('bFoot').textContent = t(foot); bust = king ? 'king' : 'empty';
+  $('bWho').replaceChildren(...(king ? [document.createTextNode(king.name), el('small', '', `67 × ${king.count}`)] : []));
+  const mine = myEntry(), at = rows.findIndex((r) => r.id === mine?.id);
+  $('rows').replaceChildren(...rows.slice(1).map((r, i) => { const li = el('li', r.id === mine?.id ? 'me' : ''); li.style.setProperty('--i', Math.min(i, 14)); li.append(el('span', 'no', i + 2), el('span', 'nm', region === 'ALL' ? `${r.name} · ${regionName(r.region)}` : r.name), el('span', 'ct', r.count)); return li; }));
+  $('bMine').textContent = mode === 'king' && mine && at < 0 && board?.open ? t('mine', { region: regionName(mine.region), n: mine.rank, c: mine.count }) : '';
+  const seen = board?.regions ?? [], list = [...new Set([country, region, ...seen.map((x) => x.region)].filter((x) => x && x !== 'ALL'))]; $('pick').hidden = mode !== 'king' || !board || list.length < 2;
+  $('region').replaceChildren(...[...list, 'ALL'].map((c) => { const o = el('option', '', regionName(c)); o.value = c; o.selected = c === region; return o; }));
 }
 
 // ------------------------------------------------------------ playing
 const tierOf = () => last.tier;
-let playing = false;
+let playing = false, noCamera = false, seenYear = 0, sending = 0;
+/** Returns what is wrong with a nickname, or '' and remembers it. */
+function takeName(raw) { const n = cleanName(raw); if (!n) return t('err_name_empty'); if (isBadName(n)) return t('err_name_bad'); nick = n; keep.set('nick', n); nextAsk = 0; return ''; }
 async function go(kind, { mode = 'camera', target = season().target } = {}) {
   if (playing) return; playing = true;
+  const live = kind === 'live', gone = live && target - now() < 4000; if (gone) mode = 'watch'; // too late to play, never too late for the finale
+  const camera = mode === 'camera' ? askCamera() : null; camera?.catch(() => {}); // asked for inside the tap itself
   try {
     audio.unlock(); warmUp();
     if (screen === 'home' && stage && !calm && mode !== 'watch') { diveAt = performance.now(); audio.play('whoosh', 0.45); await new Promise((r) => setTimeout(r, 300)); }
-    if (screen !== 'game') await show('game'); $('camErr').hidden = true;
-    const live = kind === 'live', gone = live && target - now() < 4000; if (gone) mode = 'watch'; // too late to play, never too late for the finale
+    $('camErr').hidden = true; if (screen !== 'game') await show('game');
     if (gone) await new Promise((r) => setTimeout(r, Math.max(0, target - now())));
-    const mine = ticket, res = await playRound({ mode, live, target, playMs: kind === 'sprint' ? 10000 : ROUND_MS });
-    if (!res || res.watched) return void show('home');
-    last = { ...res, round: live && mode === 'camera' && mine.target === target ? mine.id : null, tier: tierFor(res.count, res.seconds) }; myRow = null; fillResult(true);
+    const resume = live ? cutOff() : null; if (resume?.name) nick = resume.name; else if (live) nick = ''; $('nick').value = $('lateNick').value = keep.get('nick') ?? '';
+    const res = await playRound({
+      mode, live, target, camera, resume, playMs: kind === 'sprint' ? 10000 : ROUND_MS, name: nick, nick: () => nick, onName: takeName, nextLive: live ? 0 : target,
+      onSwap: (r) => keep.set('live', { target, name: nick, count: r.count, times: r.times }),
+      onZero: (r) => { if (live && mode === 'camera') hold({ target, name: nick, count: r.count, times: r.times, named: named.target === target ? named.id : null, blank: blank.target === target ? blank.id : null }); },
+    });
+    if (res?.pulled) return void setTimeout(() => go('live'));
+    if (!res || res.watched) { await show('home'); if (res) enterHome(); return; }
+    last = { ...res, kind, target, tier: tierFor(res.count, res.seconds) }; fillResult(true);
     await show('result'); audio.play('hit', 0.6);
   } catch (e) {
+    camera?.then((s) => s.getTracks().forEach((x) => x.stop()), () => {}); closeCamera($('cam'));
     console.error(e); const why = e instanceof CameraError ? e.kind : 'load';
     $('camMsg').textContent = `${t(`cam_${why}`)}${inApp ? ` ${t('inapp')}` : ''}`; $('camErr').hidden = false;
     $('camRetry').onclick = () => go(kind, { target }); $('camTap').onclick = () => go(kind, { target, mode: 'tap' }); noCamera = true; countKey = '';
   } finally { playing = false; }
 }
-let noCamera = false, seenYear = 0;
 /** Anyone still on the site at zero gets the finale, playing or not. */
 function midnight() {
   const { target } = season(); if (liveOpen()) getTicket();
-  if (target - now() < 1200 && seenYear !== target) { seenYear = target; if (!playing && screen === 'home') go('live', { target, mode: 'watch' }); }
+  if (target - now() < 1200 && seenYear !== target) { seenYear = target; if (!playing && screen === 'home') { if (gated) raise(); go('live', { target, mode: 'watch' }); } }
 }
-function fillResult(fresh = false) {
-  const [name, quote] = last.tier[lang]; $('resTier').textContent = name; $('resTier').style.setProperty('--c', last.tier.color); $('resQuote').textContent = quote;
-  if (fresh) { $('nameForm').hidden = !last.live || last.mode !== 'camera'; $('resCount').setAttribute('aria-label', String(last.count)); stage?.canvas && (shownAt = performance.now()); $('nameMsg').textContent = ''; $('nick').value = store.get('nick') ?? ''; $('nick').disabled = $('nameGo').disabled = false; $('resTier').style.animation = 'none'; void $('resTier').offsetWidth; $('resTier').style.animation = ''; }
-  $('resNote').textContent = last.mode === 'tap' ? t('tapNote') : last.live ? '' : t('resultPractice');
-}
-$('nameForm').onsubmit = async (e) => {
-  e.preventDefault(); const name = $('nick').value.trim(), msg = $('nameMsg'); if (!name) { msg.textContent = t('err_name_empty'); return; }
-  if (!last.round) { msg.textContent = t('err_round'); return; }
-  $('nameGo').disabled = true; msg.textContent = t('sending');
+
+// The score posts itself. It waits in storage until it is through, so a dead spot or a reload does not lose it.
+let post = null; // { target, name, count, times, named, blank, state, error, rank, id, region }
+function hold(p) { post = { ...p, state: 'wait' }; keep.set('pending', p); setTimeout(send, Math.random() * 2500); }
+async function send() {
+  const p = post; if (!p || p.state === 'done' || p.busy) return; clearTimeout(sending);
+  if (!p.name) { p.state = 'name'; return fillRank(); } // came in too late to be asked
+  const fail = (error, retry) => { p.state = retry ? 'retry' : 'fail'; p.error = error; if (retry) sending = setTimeout(send, 2500 + Math.random() * 2500); else keep.set('pending', null); };
+  if (!p.named && !p.blank) { fail('round'); return fillRank(); }
+  if (now() > p.target + REVEAL_MS - 4000) { fail('closed'); return fillRank(); }
+  p.busy = true; p.state = 'busy'; fillRank();
   try {
-    const r = await api.postScore({ round: last.round, name, count: last.count, times: last.times });
-    if (r.ok) { store.set('nick', name); myRow = r.id; $('nick').value = r.name; $('nick').disabled = true; msg.textContent = t('ranked', { region: regionName(r.region), n: r.rank, w: r.worldRank }); audio.play('egg'); const b = $('nameGo').getBoundingClientRect(); for (let i = 0; i < 6; i++) setTimeout(() => pop(Math.random() * innerWidth, b.top - Math.random() * 300, 220), i * 70); loadBoard(r.region); return; }
-    msg.textContent = t(`err_${r.error}`) ?? t('err_net');
-  } catch { msg.textContent = t('err_net'); }
-  $('nameGo').disabled = false;
-};
+    const r = await api.postScore({ round: p.named ?? p.blank, name: p.name, count: p.count, times: p.times });
+    if (r.ok) { Object.assign(p, { state: 'done', id: r.id, name: r.name, region: r.region, rank: r.rank }); keep.set('pending', null); keep.set('live', null); keep.set('mine', { target: p.target, id: r.id, name: r.name, region: r.region, rank: r.rank, count: r.count }); if (screen === 'result') cheer(); if (boardMode() === 'king') loadBoard(r.region); }
+    else if (r.error === 'name_bad' || r.error === 'name_empty') { p.name = ''; p.state = 'name'; $('nameMsg').textContent = t(`err_${r.error}`); }
+    else fail(r.error, r.error === 'busy');
+  } catch { fail('server', true); }
+  p.busy = false; fillRank();
+}
+const cheer = () => { audio.play('egg'); for (let i = 0; i < 6; i++) setTimeout(() => pop(Math.random() * innerWidth, innerHeight * (0.3 + Math.random() * 0.5), 220), i * 70); };
+const iAmKing = () => !!(board?.open && region === post?.region && last?.live && post?.state === 'done' && post.target === lastMidnight() && board.rows[0]?.id === post.id);
+let crowned = false, rankText = '';
+function rankClock() { // the wait, then the verdict, without touching anything
+  if (post?.state !== 'done' || !last?.live) return;
+  if (boardMode() === 'king' && boardState !== 'loading' && (!board?.open || region !== post.region) && now() - boardAt > 4000) loadBoard(post.region);
+  else if (boardMode() !== 'king' || rankText === '') fillRank();
+}
+function fillRank() {
+  const box = $('rank'), on = !!last?.live && last.mode === 'camera' && !!post, p = post ?? {}; box.hidden = !on || p.state === 'name'; $('nameForm').hidden = !on || p.state !== 'name'; $('rankRetry').hidden = !on || p.state !== 'retry'; if (!on) return;
+  let a = '', b = ''; const king = board?.open && region === p.region ? board.rows[0] : null;
+  if (p.state === 'done') {
+    if (iAmKing()) { a = t('rankKing'); b = t('rankKingSub'); if (!crowned) { crowned = true; cheer(); audio.play('chord', 1); } }
+    else { const at = king ? board.rows.findIndex((r) => r.id === p.id) : -1; a = t('ranked', { region: regionName(p.region), n: at >= 0 ? at + 1 : p.rank }); b = king ? t('rankLost', { name: king.name, c: king.count }) : boardMode() === 'king' ? t('boardLoading') : t('rankWait', { t: clockText(p.target + REVEAL_MS - now()) }); }
+  } else if (p.state === 'fail' || p.state === 'retry') a = t(`err_${p.error}`) ?? t('err_server'); else a = t('rankSending');
+  $('makeBtn').textContent = t(iAmKing() ? 'makeKing' : 'make');
+  const key = `${a}|${b}`; if (key === rankText) return; rankText = key; box.replaceChildren(document.createTextNode(a), ...(b ? [el('small', '', b)] : []));
+}
+$('rankRetry').onclick = send;
+$('nameForm').onsubmit = (e) => { e.preventDefault(); const why = takeName($('lateNick').value); $('nameMsg').textContent = why; if (why || !post) return; $('lateNick').blur(); post.name = nick; keep.set('pending', { target: post.target, name: nick, count: post.count, times: post.times, named: post.named, blank: post.blank }); send(); };
+function fillResult(fresh = false) {
+  const [name, quote] = last.tier[lang], live = last.live; $('resYear').textContent = t(live ? 'newYear' : 'drillYear'); $('resTier').textContent = name; $('resTier').style.setProperty('--c', last.tier.color); $('resQuote').textContent = quote;
+  if (fresh) { rankText = ''; crowned = false; $('resCount').setAttribute('aria-label', String(last.count)); $('nameMsg').textContent = ''; $('resTier').style.animation = 'none'; void $('resTier').offsetWidth; $('resTier').style.animation = ''; }
+  $('wishForm').hidden = !live; $('drill').hidden = live && last.mode === 'camera'; $('drillMake').hidden = $('drillAgain').hidden = live; $('resNote').textContent = t(live ? 'tapNote' : 'resultPractice'); rankText = ''; fillRank();
+}
+$('drillAgain').onclick = $('moreBtn').onclick = () => { job?.abort(); $('clip').pause(); go(last.kind, { mode: last.mode }); };
 
 // ------------------------------------------------------------ story
 let madeAt = 0;
@@ -162,8 +224,9 @@ async function makeStory() {
   story?.dispose(); job?.abort(); const me = (job = new AbortController()); makeP = 0; $('makeBar').style.width = '0'; clip = null; audio.stopBeat();
   $('making').hidden = false; $('ready').hidden = true; await show('story');
   const lines = t('making'); let i = 0; $('makeText').textContent = lines[0]; const id = setInterval(() => { $('makeText').textContent = lines[++i % lines.length]; }, 1800);
-  const [name, quote] = last.tier[lang];
-  story = new Story({ frames: last.frames, count: last.count, tier: { name, color: last.tier.color }, quote, wish: $('wish').value.trim(), site: __ARTIFACT__ ? 'ULTIMATE 2026/7' : location.host });
+  const [name, quote] = last.tier[lang], kind = !last.live ? 'practice' : iAmKing() ? 'king' : 'live';
+  $('redoBtn').textContent = t(last.live ? 'makeAgain' : 'storyAgain'); $('redoBtn').hidden = !last.live; $('moreBtn').hidden = last.live;
+  story = new Story({ kind, lang, nick: last.mode === 'camera' ? nick : '', frames: last.frames, count: last.count, tier: { name, color: last.tier.color }, quote, wish: last.live ? $('wish').value.trim() : '', site: __ARTIFACT__ ? 'ULTIMATE 2026/7' : location.host });
   let still = null;
   try { await story.prepare(); clip = await story.export((p) => { makeP = p; $('makeBar').style.width = `${p * 100}%`; }, me.signal); }
   catch (e) { if (me.signal.aborted) return clearInterval(id); console.warn(e); still = await story.poster(); }
@@ -185,24 +248,36 @@ async function save(blob) {
 }
 $('saveBtn').onclick = () => save(clip);
 $('imgBtn').onclick = async () => save(await story.poster());
+$('drillMake').onclick = () => makeStory();
 $('redoBtn').onclick = () => { $('clip').pause(); show('result'); };
-const home = () => { job?.abort(); $('clip').pause(); born = performance.now() + 500; loadBoard(region); return show('home'); };
+const enterHome = () => { born = performance.now() + 500; countKey = ''; bustKey = ''; };
+const home = () => { job?.abort(); $('clip').pause(); enterHome(); return show('home'); };
 $('againBtn').onclick = $('resHome').onclick = $('camHome').onclick = home;
 $('camCopy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('camCopy').textContent = t('copied'); } catch { /* no clipboard */ } };
 $('toast').onclick = () => { job?.abort(); $('clip').pause(); go('live'); };
 
 // ------------------------------------------------------------ wiring
 $('liveBtn').onclick = () => go('live'); $('practiceBtn').onclick = () => go('practice'); $('sprintBtn').onclick = () => go('sprint'); $('tapBtn').onclick = () => go('practice', { mode: 'tap' });
+$('kingBtn').onclick = () => $('board').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+$('bSub').onclick = () => { if (boardMode() === 'king' && !board) loadBoard(region); };
 $('lang').onclick = () => { setLang(lang === 'zh' ? 'en' : 'zh'); words(); };
+const setSound = (on) => { audio.unlock(); audio.setMuted(!on); store.set('muted', on ? '' : '1'); $('sound').textContent = t(on ? 'soundOn' : 'soundOff'); };
+function raise(loud) { // roll the shutter up and fly in
+  if (!gated || $('gate').classList.contains('up')) return; if (loud != null) { setSound(loud); setTimeout(() => { audio.play('whoosh', 0.9); audio.play('chord', 0.5); }, 60); }
+  gated = false; born = performance.now() + 250; document.body.classList.remove('gated'); $('gate').classList.add('up'); setTimeout(() => { $('gate').hidden = true; }, calm ? 0 : 1050);
+}
+$('enter').onclick = () => raise(true); $('quiet').onclick = () => raise(false);
 $('sound').onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); store.set('muted', audio.muted ? '1' : ''); $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn'); audio.play('spray'); };
 $('region').onchange = (e) => loadBoard(e.target.value);
 let popN = 0;
-addEventListener('pointerdown', (e) => { if (screen === 'game') return; audio.unlock(); pop(e.clientX, e.clientY, 110); audio.play('swap', popN++ % 2, popN % 40); if (e.target.id === 'juggle') { poke = performance.now(); audio.play('spray'); } });
+addEventListener('pointerdown', (e) => { if (screen === 'game' || gated) return; audio.unlock(); pop(e.clientX, e.clientY, 110); audio.play('swap', popN++ % 2, popN % 40); if (e.target.id === 'juggle') { poke = performance.now(); audio.play('spray'); } });
 if (store.get('muted')) audio.setMuted(true);
 
-async function sync() { const a = Date.now(); try { const r = await api.getTime(); setServerTime(r.now, a, Date.now()); country = r.country; countKey = ''; } catch { /* device clock is fine */ } }
-paintWall(); words(); requestAnimationFrame(tick);
-sync().then(() => loadBoard('')); setInterval(sync, 5 * 60000);
+async function sync() { const a = Date.now(); try { const r = await api.getTime(); setServerTime(r.now, a, Date.now()); country = r.country; countKey = ''; if (!region) region = country; } catch { /* device clock is fine */ } }
+document.body.classList.add('gated'); paintWall(); words(); requestAnimationFrame(tick);
+setInterval(sync, 5 * 60000);
+sync().then(() => { const p = keep.get('pending'); if (p?.target === lastMidnight() && !post) { post = { ...p, state: 'wait' }; nick = p.name; send(); } }); // a score that was still on its way
+if (testing) import('./testpanel.js').then((m) => m.open({ reset: () => { post = null; last = null; board = null; bustKey = ''; countKey = ''; nick = ''; seenYear = 0; Object.assign(named, { target: 0, id: null }); Object.assign(blank, { target: 0, id: null }); }, playing: () => playing, screen: () => screen, home, redraw: () => { countKey = ''; bustKey = ''; board = null; boardAt = 0; rankText = ''; } }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 Promise.all([document.fonts.load("40px 'Titan One'"), document.fonts.load("900 40px 'Chiron GoRound TC'", '新')]);
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1500)))(() => preload().catch(() => {}));

@@ -7,27 +7,46 @@
 - 歸零時 6 撞飛 7，7 再飛回來把 6 撞出 2026
 - 玩完把縮時、成績和新年願望做成 1080×1920 的 IG 限動影片，全程不上傳
 
-## 放上 Cloudflare
+## 怎麼跑
 
-1. 登入 [Cloudflare Dashboard](https://dash.cloudflare.com/)，進 **Workers & Pages**，選擇匯入 Git repository，挑這個 repo。
-2. Build command 填 `npm run build`，Deploy command 填 `npx wrangler deploy`。
-3. 部署完會拿到 `https://<名稱>.<帳號>.workers.dev`。排行榜的資料庫會自動建立，不用另外設定。
-4. 之後買了網域，在這個 Worker 的 **Settings → Domains & Routes** 加上去。
+- **網站**：Cloudflare Worker，推到 `main` 就自動部署（Build command `npm run build`，Deploy command `npx wrangler deploy`）。
+- **排行榜資料**：Google Cloud Run + Firestore。在 [Cloud Shell](https://shell.cloud.google.com/) 貼這一行，重跑也安全：
 
-也可以在自己電腦上部署：`npm install && npx wrangler login && npm run deploy`。
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/Shih28/ultimate-2026-7-counter/main/cloud/setup.sh | bash
+  ```
+
+  跑完把 `BOARD_URL`、`BOARD_KEY` 貼到 Worker 的 **Settings → Variables and Secrets**，類型都選 Secret。沒設定之前，成績先存在 Cloudflare 的備用榜；兩邊不會混在一起。
+- 打開 `/api/health` 可以看到現在用哪一邊：`{"ok":true,"board":"google"}`。
+
+## 規則
+
+- 每個時區照自己的當地時間：23:30 開放進場，23:58:53 自動開打，00:03 公布 67 王。
+- 一台裝置一個成績。中途斷線或重整可以接回去，次數還在，秒數照跑。
+- 名字開打前填，歸零後成績自動送出；沒訊號就先存在裝置上，公布前會一直重試。
+- 練習不進榜，也沒有跨年動畫。
+
+## 安全
+
+- 密鑰只存在 Cloudflare 和 Cloud Run，不進 repo，也不會送到瀏覽器。
+- 瀏覽器只跟 Worker 說話；Cloud Run 只收帶 `X-Board-Key` 的請求，最多開 3 台，灌爆也有上限。
+- 每個 IP 有連線次數上限，每個 IP 每屆最多 100 個名字；榜單有快取，再多人看也只問資料庫一次。
+- 鏡頭畫面、影片和願望都不離開裝置。
 
 ## 開發
 
 ```sh
 npm install
-npm run preview   # http://localhost:8787，含排行榜
+npm run preview   # http://localhost:8787，用本機的備用榜
 npm test
 ```
 
-**彩排跨年場**：在 `.dev.vars` 寫 `CLOCK_OFFSET_MS=<毫秒>`，伺服器的時鐘會往後撥，網頁會跟著伺服器的時間走。
+**測試模式**：網址後面加 `?test=<代碼>`，可以跳到跨年夜的任何時刻，成績進獨立的測試榜。repo 裡只有代碼的指紋，沒有代碼本身。
 
 **刪掉不雅暱稱**：設定密鑰 `npx wrangler secret put ADMIN_KEY`，再送出
-`curl -X DELETE -H "Authorization: Bearer <ADMIN_KEY>" https://<網址>/api/score/<id>`（id 在 `/api/board?region=TW` 裡）。
+`curl -X DELETE -H "Authorization: Bearer <ADMIN_KEY>" https://<網址>/api/score/<id>`（id 在公布後的 `/api/board` 回應裡）。
+
+**改了畫面上的中文**：重跑 `scripts/subset-font.py`，新字才會第一時間出現。
 
 ## 檔案
 
@@ -39,6 +58,8 @@ npm test
 | `src/art.js`、`src/audio.js` | 用程式畫的美術、用程式合成的音效 |
 | `src/story.js` | 限動影片 |
 | `src/i18n.js`、`src/tiers.js` | 中英文文案、稱號與語錄 |
-| `worker/` | 排行榜 API、防作弊、暱稱過濾 |
+| `worker/` | API、場次票券、限流、暱稱過濾、備用榜 |
+| `cloud/` | Google Cloud 上的排行榜與安裝腳本 |
+| `src/testmode.js`、`src/testpanel.js` | 測試模式 |
 
 字型：Titan One、Sedgwick Ave Display、Chiron GoRound TC（皆為 SIL OFL 1.1）。偵測模型：MediaPipe Pose Landmarker Lite（Apache 2.0）。

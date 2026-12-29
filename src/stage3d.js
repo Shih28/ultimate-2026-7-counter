@@ -65,15 +65,15 @@ export class Stage {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; });
     this.d = { six: digitMesh('6'), seven: digitMesh('7'), a: digitMesh('2'), b: digitMesh('0'), c: digitMesh('2') };
     this.year = [this.d.a, this.d.b, this.d.c]; this.gl = gloveMesh(); this.gr = gloveMesh();
-    // Flames: fat drops that rise off the 6.
-    this.flames = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -1], [0.55, -0.8], [0.8, -0.35], [0.72, 0.2], [0.42, 0.95], [0.16, 1.7], [0, 2.4]].map(([x, y]) => new THREE.Vector2(x, y)), 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), 34);
-    for (let i = 0; i < 34; i++) this.flames.setColorAt(i, col([C.yellow, C.orange, C.pink][i % 3]));
     this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.6, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff }), 200);
     this.tint('six');
     this.blobs = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), toon(['#ff7fb7', C.pink, '#e0126c'], '#8a0a48', -1, 1), 22);
     this.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 40); for (let i = 0; i < 40; i++) this.streaks.setColorAt(i, col([C.yellow, C.white, C.orange, C.cyan][i % 4]));
-    for (const m of [this.flames, this.bits, this.blobs, this.streaks]) m.frustumCulled = false;
-    this.scene.add(...Object.values(this.d), this.gl, this.gr, this.flames, this.bits, this.blobs, this.streaks);
+    for (const m of [this.bits, this.blobs, this.streaks]) m.frustumCulled = false;
+    // Flames: fat drops that rise off a digit. One set for the 6, one for the 7.
+    this.fires = [0, 1].map(() => { const f = new THREE.InstancedMesh(new THREE.LatheGeometry([[0, -1], [0.55, -0.8], [0.8, -0.35], [0.72, 0.2], [0.42, 0.95], [0.16, 1.7], [0, 2.4]].map(([x, y]) => new THREE.Vector2(x, y)), 12), new THREE.MeshBasicMaterial({ color: 0xffffff }), 34); for (let i = 0; i < 34; i++) f.setColorAt(i, col([C.yellow, C.orange, C.pink][i % 3])); f.frustumCulled = false; return f; });
+    this.badge = this.makeGlow([C.pink, C.orange, C.yellow], C.cyan);
+    this.scene.add(this.badge, ...this.fires, ...Object.values(this.d), this.gl, this.gr, this.bits, this.blobs, this.streaks);
     this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(); this.cw = this.ch = 0; this.hide();
   }
   /** Confetti takes the attacker's colours. */
@@ -83,10 +83,21 @@ export class Stage {
   resize(w, h) { w = Math.round(w); h = Math.round(h); if (w !== this.cw || h !== this.ch) { this.cw = w; this.ch = h; this.r.setSize(w, h, false); } }
   put(o, x, y, z, s = 1, { rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, flash = 0 } = {}) { o.visible = s > 0.001; o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(s * sx, s * sy, s * sz); const p = o.userData.paint; if (p) p.uniforms.flash.value = flash; }
   inst(mesh, i, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) { this.Q.setFromEuler(this.E.set(rx, ry, rz)); this.M.compose(V(x, y, z), this.Q, V(sx, sy, sz)); mesh.setMatrixAt(i, this.M); }
-  flame(x, y, z, s, e, t) {
-    this.flames.visible = e > 0.03; if (!this.flames.visible) return; const r = rng(6), n = Math.round(10 + e * 24);
-    for (let i = 0; i < 34; i++) { const a = (r() * 2 - 1) * 1.45, life = (t * (1.1 + r()) + r()) % 1, d = s * (0.5 + r() * 0.14) * (1 - life * 0.45), q = i < n ? s * 0.13 * Math.sin(Math.min(1, life * 1.15 + 0.12) * 3.1) * (0.55 + e * 0.6) : 0; this.inst(this.flames, i, x + Math.sin(a) * d, y - s * 0.5 * Math.cos(a) + life * s * (0.9 + e * 0.5), z - s * (0.22 + r() * 0.12), q, q * 1.5, q * 0.6, 0, 0, -Math.sin(a) * 0.25); }
-    this.flames.instanceMatrix.needsUpdate = true;
+  /** Badge behind the king's 67: a fat cartoon burst in flat layers with an ink edge, painted like the digits. */
+  makeGlow(cols, halo) {
+    const root = new THREE.Group(), pl = new THREE.PlaneGeometry(1, 1), N = 11, R = 236;
+    const shape = (g, k, seed) => { const r = rng(seed), p = []; for (let i = 0; i < N * 2; i++) { const a = (i / (N * 2)) * 6.2832, d = R * k * (i % 2 ? 0.74 : 0.94 + r() * 0.12); p.push([Math.cos(a) * d, Math.sin(a) * d]); } g.beginPath(); p.forEach((q, i) => { const n = p[(i + 1) % p.length], m = [(q[0] + n[0]) / 2, (q[1] + n[1]) / 2]; if (i) g.quadraticCurveTo(q[0], q[1], m[0], m[1]); else g.moveTo(m[0], m[1]); }); g.quadraticCurveTo(p[0][0], p[0][1], (p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2); g.closePath(); };
+    const pic = (c, edge) => { const cv = document.createElement('canvas'); cv.width = cv.height = 576; const g = cv.getContext('2d'); g.translate(288, 288); g.lineJoin = 'round'; shape(g, 1, 5); if (edge) { g.strokeStyle = halo; g.lineWidth = 58; g.stroke(); g.strokeStyle = C.ink; g.lineWidth = 32; g.stroke(); } g.fillStyle = c; g.fill(); return new THREE.CanvasTexture(cv); };
+    root.userData.parts = cols.map((c, i) => { const o = new THREE.Mesh(pl, new THREE.MeshBasicMaterial({ map: pic(c, !i), transparent: true, depthWrite: false })); o.renderOrder = i; root.add(o); return o; }); return root;
+  }
+  glow(x, y, s, e, t) {
+    const o = this.badge; o.visible = true; o.position.set(x, y, -0.75);
+    o.userData.parts.forEach((m, n) => { const on = outCubic(clamp((e - [0.12, 0.36, 0.66][n]) / 0.16)), wob = calm ? 0 : Math.sin(t * (6 + n * 2) + n) * 0.02; m.visible = on > 0.01; m.scale.setScalar(s * on * ([1.95, 1.62, 1.3][n] + e * [0.75, 0.6, 0.45][n]) * (1 + wob)); m.rotation.z = calm ? 0 : t * 0.35 + n * 0.29; });
+  }
+  flame(x, y, z, s, e, t, who = 0) {
+    const f = this.fires[who]; f.visible = e > 0.03; if (!f.visible) return; const r = rng(who ? 11 : 6), n = Math.round(10 + e * 24);
+    for (let i = 0; i < 34; i++) { const a = (r() * 2 - 1) * 1.45, life = (t * (1.1 + r()) + r()) % 1, d = s * (0.5 + r() * 0.14) * (1 - life * 0.45), q = i < n ? s * 0.13 * Math.sin(Math.min(1, life * 1.15 + 0.12) * 3.1) * (0.55 + e * 0.6) : 0; this.inst(f, i, x + Math.sin(a) * d, y - s * 0.5 * Math.cos(a) + life * s * (0.9 + e * 0.5), z - s * (0.22 + r() * 0.12), q, q * 1.5, q * 0.6, 0, 0, -Math.sin(a) * 0.25); }
+    f.instanceMatrix.needsUpdate = true;
   }
   burst(t, x, y, z, power, seed, who = 'six', count = 90) {
     this.tint(who);
@@ -111,8 +122,8 @@ export class Stage {
   hands(L, R, size, W, H, { energy, t, pulse, spin, view }) {
     this.hide(); this.frame(W, H, view); const B = this.base(W, H); this.look({ dist: B });
     const a = this.world({ x: L.x, y: L.y - size * 0.55 }, W, H, B), b = this.world({ x: R.x, y: R.y - size * 0.55 }, W, H, B), s = (size * a.k) / TALL, j = !calm && energy > 0.7 ? Math.sin(t * 70) * 0.02 * s : 0, k = s * (1 + pulse * 0.14);
-    this.put(this.d.six, a.x + j, a.y, 0, k * (1 + energy * 0.14), { ry: 0.25 + spin[0], rz: 0.06, rx: 0.08 }); this.put(this.d.seven, b.x, b.y, 0, k, { ry: -0.25 + spin[1], rz: -0.06, rx: 0.08 });
-    this.flame(a.x, a.y, 0, s, energy, t); this.render();
+    this.put(this.d.six, a.x + j, a.y, 0, k * (1 + energy * 0.08), { ry: 0.25 + spin[0], rz: 0.06, rx: 0.08 }); this.put(this.d.seven, b.x - j, b.y, 0, k * (1 + energy * 0.08), { ry: -0.25 + spin[1], rz: -0.06, rx: 0.08 });
+    this.flame(a.x, a.y, 0, s, energy, t, 0); this.flame(b.x, b.y, 0, s, energy, t, 1); this.render();
   }
 
   // ---- finale: a fighting-game super with a real camera
@@ -179,10 +190,10 @@ export class Stage {
     const blot = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), new THREE.MeshBasicMaterial({ map: bt, transparent: true })); blot.position.set(0, 0, 0.02); this.wall.add(blot); this.scene.add(this.wall);
   }
   /** a: seconds since entry; scroll: pages scrolled; px,py: pointer -1..1; dive: 0..1 leaving; rect: where the 67 sits. */
-  home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat, throne }) {
+  home(a, t, { W, H, rect, scroll, px, py, dive, poke, beat, throne, slide = 0 }) {
     if (!this.wall) this.initHome(); this.hide(); this.wall.visible = true; this.wall.position.set(0, 0, -1.7);
     const s1 = smooth(clamp(scroll)), s2 = smooth(clamp(scroll - 1)), s3 = smooth(clamp(scroll - 2)), s4 = smooth(clamp(scroll - 3)); // four shots down the page
-    const v = { x: 0, y: H / 2 - lerp(rect.y, H * 0.42, s1), w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
+    const v = { x: 0, y: H / 2 - lerp(rect.y, H * 0.42, s1) + slide, w: W, h: H }, res = Math.min(1.75, globalThis.devicePixelRatio || 1, 1900 / Math.max(W, H)); this.frame(W, H, v, res);
     const wide = W > H, D = Math.max(2.75 / (2 * TAN * (rect.h / H)), 3.05 / (2 * TAN * (Math.min(W, H * 1.5) / H)));
     const S = [[0, 0.03, 1, 0, 0, 0], [-0.62, 0.62, wide ? 1 : 0.84, 0, -0.1, -0.1], [0.7, -0.14, 0.9, 0, 0, 0.09], [-0.42, -0.06, 1, 0.15, 0.2, -0.05], [0, 0.1, 1.1, 0, 7, 0]];
     let q0 = S[0]; [s1, s2, s3, s4].forEach((k, i) => { q0 = q0.map((n, m) => lerp(n, S[i + 1][m], k)); });
@@ -197,7 +208,7 @@ export class Stage {
     if (s4 < 0.6) this.flame(-X - charge * 0.45 * (1 - lunge) + lunge * 0.7, 0.32, 0, 1.12, s3 > 0.5 ? charge * (1 - fly * 0.6) : 0, t);
     if (fly > 0 && s4 < 0.6) this.burst(fly * 0.9, 0.3, 0.4, 0.1, 2.4, 61);
     if (sink < 4.9) { this.put(this.gl, -X, -0.72 + y6 * 1.25 - sink, 0.05, 1.12, { ry: 0.25, rx: 0.25 }); this.put(this.gr, X, -0.72 + y7 * 1.25 - sink, 0.05, 1.12, { ry: Math.PI - 0.25, rx: -0.25 }); }
-    if (throne && s4 > 0.3) { const y = 6.35 + (calm ? 0 : Math.sin(t * 2.4) * 0.06), k = 0.9; this.put(this.d.seven, 0, y, 0, k, { ry: calm ? 0 : Math.sin(t * 1.2) * 0.45 }); this.crown ??= this.addCrown(); this.put(this.crown, 0, y + 0.62 * k, 0, k, { ry: t * 0.8, rz: -0.12 }); }
+    if (throne && s4 > 0.3) { this.bust(throne, 0, wide ? 6.72 : throne === 'king' ? 6.74 : 6.6, wide ? 0.72 : throne === 'king' ? 0.94 : 0.9, t); }
     this.drift(a, t, 1 - s4);
     // Camera
     const hole = V(-X + 0.02, 0.32 + y6 - 0.22, 0); let c;
@@ -214,6 +225,24 @@ export class Stage {
     this.blobs.visible = k > 0.05; const r = rng(5), out = (1 - Math.exp(-Math.max(0, a - 0.9) * 3)) * k; this.blobs.count = 9;
     for (let i = 0; i < 9; i++) { const side = i % 2 ? 1 : -1, x = side * (1.75 + r() * 2.4), y = (r() - 0.5) * 3.4, z = -1.2 + r() * 2.6, s = (0.04 + r() * r() * 0.13) * out; this.inst(this.blobs, i, x * out, y * out + (calm ? 0 : Math.sin(t * (0.5 + r()) + i) * 0.12), z, s, s, s); }
     this.blobs.instanceMatrix.needsUpdate = true;
+  }
+  /** Nobody yet: a balloon question mark. Same tube, paint and outlines as the digits. */
+  addNobody() {
+    const look = { fill: ['#e9d8ff', '#a06bff', '#5a22e0'], rim: '#32109a', halo: C.lime }, g = digitMesh('?', look);
+    for (const [r, m] of [[0.16, toon(look.fill, look.rim)], [0.205, hull(C.ink)], [0.25, hull(look.halo, 0.5)]]) { const d = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), m); d.position.set(0, -0.6, 0.02); g.add(d); }
+    this.scene.add(g); return g;
+  }
+  bust(kind, x, y, k, t) {
+    const beat = calm ? 0 : Math.sin(t * 5.2), sway = calm ? 0 : Math.sin(t * 1.4); this.crown ??= this.addCrown();
+    if (kind === 'king') { // the crown sits on 67 itself, held up by the winner's hands
+      const a = beat * 0.07 * k; this.put(this.d.six, x - 0.47 * k, y - 0.02 * k + a, 0, k, { ry: 0.22 + sway * 0.12, rz: 0.1 }); this.put(this.d.seven, x + 0.5 * k, y - 0.02 * k - a, 0, k, { ry: -0.22 + sway * 0.12, rz: -0.1 });
+      this.put(this.gl, x - 0.62 * k, y - 0.98 * k + a * 1.2, 0.05, k, { ry: 0.25, rx: 0.25 }); this.put(this.gr, x + 0.62 * k, y - 0.98 * k - a * 1.2, 0.05, k, { ry: Math.PI - 0.25, rx: -0.25 });
+      this.put(this.crown, x, y + 0.84 * k + Math.abs(beat) * 0.05 * k, 0.1, 1.5 * k, { ry: sway * 0.5, rz: sway * 0.05, rx: 0.12 }); this.glow(x, y + 0.05 * k, 1.3 * k, 0.5, t); return;
+    }
+    const b = (this.nobody ??= this.addNobody()), hup = beat * 0.03 * k; // both hands level, pointing outward and about 18 degrees toward the viewer
+    this.put(b, x, y + 0.08 * k + hup, 0, 1.12 * k, { ry: sway * 0.22, rz: -sway * 0.05 });
+    this.put(this.gl, x - 0.86 * k, y - 0.5 * k + hup, 0.05, 0.95 * k, { ry: Math.PI + 0.32, rx: 0.3 }); this.put(this.gr, x + 0.86 * k, y - 0.5 * k + hup, 0.05, 0.95 * k, { ry: -0.32, rx: 0.3, sz: -1 });
+    this.put(this.crown, x, y + 1.05 * k + sway * 0.05, 0, 1.05 * k, { ry: t * 0.9, rz: sway * 0.1 });
   }
   addCrown() {
     const g = new THREE.Group(), gold = toon(GOLD.fill, GOLD.rim, -0.15, 0.45);

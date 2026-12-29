@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>榜單管理</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/boss.css">
+</head>
+<body>
+<main>
+  <h1>榜單管理</h1>
+  <p id="mode" hidden>測試榜：刪什麼都不會影響正式榜</p>
+  <form id="login">
+    <label for="key">管理密碼</label>
+    <input id="key" type="password" autocomplete="current-password" minlength="16" required>
+    <button class="main">進入</button>
+    <details>
+      <summary>第一次用？先設定密碼</summary>
+      <ol>
+        <li><button id="make" type="button">產生密碼並複製</button></li>
+        <li>打開 Cloudflare，進入這個 Worker 的 Settings，再進 Variables and Secrets，按 Add</li>
+        <li>類型選 Secret，名稱填 <code>ADMIN_KEY</code>，值貼上密碼，按 Deploy</li>
+        <li>回來這裡按「進入」</li>
+      </ol>
+    </details>
+  </form>
+  <section id="list" hidden>
+    <div class="row"><label for="region">地區</label><select id="region"></select><button id="again" type="button">重新整理</button><button id="out" type="button">登出</button></div>
+    <ol id="rows"></ol>
+  </section>
+  <p id="msg" role="status"></p>
+</main>
+<script type="module" src="/src/boss.js"></script>
+</body>
+</html>

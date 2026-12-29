@@ -1,4 +1,5 @@
 // Countdown target: the player's own local midnight, on a clock corrected by the server.
+import { REVEAL_MS, ROUND_MS, SEASONS } from '../worker/rules.js';
 import { shift } from './testmode.js';
 let offset = 0;
 export const now = () => Date.now() + offset + shift;
@@ -16,11 +17,9 @@ export function setServerTime(serverMs, sentAt, gotAt) {
 export const freezeClock = (on) => {
   frozen = on;
 };
-export const ROUND_MS = 67000;
+export { REVEAL_MS, ROUND_MS };
 export const LOBBY_MS = 30 * 60000;
-export const REVEAL_MS = 180000; // the king is announced this long after midnight
 export const PULL_MS = 150000; // a practice round is stopped this long before midnight
-export const SEASONS = [2027, 2037]; // 2026->7 now, 2036->7 next
 export const midnightOf = (year) => new Date(year, 0, 1, 0, 0, 0, 0).getTime();
 export function season(t = now()) {
   const year = SEASONS.find((y) => t < midnightOf(y)) ?? SEASONS.at(-1);

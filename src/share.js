@@ -1,12 +1,15 @@
 import * as audio from './audio.js';
 import { C, digit, splat } from './art.js';
 import { aura, calm } from './scene.js';
-import { lang, t } from './i18n.js';
+import { lang, regionName, t } from './i18n.js';
 import { pop } from './fx.js';
 import { Story } from './story.js';
 import { $, el, mobile, S } from './state.js';
 import { show, fit, room } from './view.js';
-import { iAmKing } from './post.js';
+import { iAmKing, storyReady } from './post.js';
+import { testing } from './testmode.js';
+
+const fresh = testing; // the place on the story and "by name" wait for approval: only test mode shows them
 
 // ------------------------------------------------------------ story
 let madeAt = 0;
@@ -28,8 +31,8 @@ $('wishForm').onsubmit = (e) => {
   $('wish').blur();
   makeStory();
 };
-async function makeStory() {
-  if (S.playing) return;
+export async function makeStory() {
+  if (S.playing || !storyReady()) return;
   S.story?.dispose();
   S.job?.abort();
   const me = (S.job = new AbortController());
@@ -57,10 +60,12 @@ async function makeStory() {
     nick: S.last.mode === 'camera' ? S.nick : '',
     frames: S.last.frames,
     count: S.last.count,
+    by: fresh,
+    place: fresh && S.last.live && S.post?.place ? { region: regionName(S.post.region), n: S.post.place } : null,
     tier: { name, color: S.last.tier.color },
     quote,
     wish: S.last.live ? $('wish').value.trim() : '',
-    site: __ARTIFACT__ ? 'ULTIMATE 2026/7' : location.host,
+    site: __ARTIFACT__ ? 'ULTIMATE 2026/7' : location.hostname,
   });
   let still = null;
   try {
@@ -104,6 +109,7 @@ async function makeStory() {
   $('shareMsg').textContent = t(S.shareKey);
   $('making').hidden = true;
   $('ready').hidden = false;
+  if (S.last.live) S.storyMade = true;
   audio.play('egg');
   pop(innerWidth / 2, innerHeight / 2, 700);
 }

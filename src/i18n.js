@@ -56,7 +56,8 @@ const zh = {
   err_busy: '現在太多人搶榜，過一下再按',
   wishLabel: '許一個新年願望',
   wishPh: '例：今年薪水跟我的手一樣快',
-  wishNote: '願望和影片都只留在你的裝置上',
+  wishNote: '影片存在你的裝置上了，關掉網頁再回來也能做',
+  wishNoteStay: '影片只在這個網頁裡，做好限動前先別關',
   make: '做成 IG 限動',
   makeAgain: '改願望再做一次',
   making: ['正在把 67 秒擠成幾秒…', '正在幫 6 上妝…', '正在把願望噴上牆…', '7 正在練習撞人…'],
@@ -71,6 +72,12 @@ const zh = {
   shareErr: '沒分享成功。先存影片，再到 IG 上傳。',
   again: '再甩一次',
   enter: '開聲音進場',
+  outTitle: '換個瀏覽器再進場',
+  outHow: '你在 App 的內建瀏覽器裡，相機和存影片常常會失靈。按鈕沒反應的話，點右上角「⋯」，選「用瀏覽器開啟」。',
+  outSafari: '用 Safari 開啟',
+  outChrome: '用 Chrome 開啟',
+  outStay: '先在這裡逛逛',
+  backToRound: '回到你的跨年成績',
   quiet: '我在圖書館，靜音進場',
   live: '進入跨年場',
   rejoin: '接回跨年場',
@@ -87,9 +94,9 @@ const zh = {
   hireTitle: '誠徵 67 王',
   hireSub: '無經驗可，但手要夠快',
   hireFoot: '12/31 23:58:53 開始面試',
-  countTitle: '計票中',
+  countTitle: '排名處理中',
   countSub: '有人的手還在抖，先等一下',
-  countFoot: '00:03 公布這個世代的 67 王',
+  countFoot: '00:01 公布這個世代的 67 王',
   kingTitle: '67 王',
   kingSub: '這個世代，就是這雙手',
   kingFoot: '還想拼？2036/7 見',
@@ -129,7 +136,10 @@ const zh = {
   makeDrill: '把這場做成限動',
   resultPractice: '練習不進榜。跨年那 67 秒，才決定誰是王',
   ranked: '{region}第 {n} 名',
-  rankWait: '67 王 00:03 公布，還有 {t} 可以緊張',
+  rankTitle: '排名處理中',
+  rankNow: '目前{region}第 {n} 名，00:01 揭曉',
+  rankChecking: '正在核對你的最後名次…',
+  makeWait: '名次揭曉後才能做限動',
   posted: '上榜了！',
   rankSending: '正在幫你搶位子…',
   rankKing: '這個世代的 67 王，就是你',
@@ -137,7 +147,7 @@ const zh = {
   rankLost: '67 王是 {name}，67 × {c}',
   rankRetry: '再送一次',
   makeKing: '做成 67 王限動',
-  err_closed: '計票已經截止，這次上不了榜',
+  err_closed: '排名已經截止，這次上不了榜',
   err_server: '沒送出去，正在自動重試',
   storyAgain: '再做一次',
 };
@@ -201,7 +211,8 @@ const en = {
   err_busy: 'Too many people at once. Press again in a moment',
   wishLabel: 'Make a New Year wish',
   wishPh: 'e.g. A salary as fast as my hands',
-  wishNote: 'Your wish and video stay on your device',
+  wishNote: 'Your video is saved on this device. Close the page and come back anytime',
+  wishNoteStay: 'Your video lives in this page only. Keep it open until your story is done',
   make: 'Make my IG Story',
   makeAgain: 'Change the wish and remake',
   making: [
@@ -221,6 +232,13 @@ const en = {
   shareErr: "It didn't share. Save the video, then upload it in Instagram.",
   again: 'Swing again',
   enter: 'Sound on, let me in',
+  outTitle: 'Switch browsers first',
+  outHow:
+    "You're in an app's built-in browser, where the camera and saving often fail. If the button does nothing, tap ⋯ at the top right, then “Open in browser”.",
+  outSafari: 'Open in Safari',
+  outChrome: 'Open in Chrome',
+  outStay: 'Just look around here',
+  backToRound: 'Back to your New Year score',
   quiet: "I'm in a library, keep it quiet",
   live: 'Enter the New Year round',
   rejoin: 'Back into the round',
@@ -237,9 +255,9 @@ const en = {
   hireTitle: 'Wanted: 67 King',
   hireSub: 'No experience needed. Fast hands only',
   hireFoot: 'Interviews start Dec 31, 23:58:53',
-  countTitle: 'Counting…',
+  countTitle: 'Working out the ranking',
   countSub: 'Some hands are still shaking. One moment',
-  countFoot: 'The 67 King of this generation is named at 00:03',
+  countFoot: 'The 67 King of this generation is named at 00:01',
   kingTitle: '67 King',
   kingSub: 'These are the hands of a generation',
   kingFoot: 'Want a rematch? See you in 2036/7',
@@ -279,7 +297,10 @@ const en = {
   makeDrill: 'Make a Story of this',
   resultPractice: "Practice doesn't rank. The last 67 seconds of the year decide the king",
   ranked: 'No. {n} in {region}',
-  rankWait: 'The 67 King is named at 00:03. {t} left to be nervous',
+  rankTitle: 'Working out the ranking',
+  rankNow: 'No. {n} in {region} so far. Final at 00:01',
+  rankChecking: 'Checking your final place…',
+  makeWait: 'Your Story opens with the ranking',
   posted: "You're on the board!",
   rankSending: 'Grabbing your spot…',
   rankKing: 'You are the 67 King of this generation',
@@ -287,23 +308,25 @@ const en = {
   rankLost: 'The 67 King is {name}, 67 × {c}',
   rankRetry: 'Send again',
   makeKing: 'Make my 67 King Story',
-  err_closed: "The count has closed, so this one can't be posted",
+  err_closed: "The ranking has closed, so this one can't be posted",
   err_server: 'Not sent yet, retrying',
   storyAgain: 'Make it again',
 };
+const kept = new Map(); // private mode refuses to store, so remember it here at least until the page closes
 const store = {
   get: (k) => {
     try {
-      return localStorage.getItem(k);
+      return localStorage.getItem(k) ?? kept.get(k) ?? null;
     } catch {
-      return null;
+      return kept.get(k) ?? null;
     }
   },
   set: (k, v) => {
     try {
       localStorage.setItem(k, v);
+      kept.delete(k);
     } catch {
-      /* private mode */
+      kept.set(k, v);
     }
   },
 };

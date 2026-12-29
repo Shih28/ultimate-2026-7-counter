@@ -365,15 +365,21 @@ h1 span:nth-child(3) {
   margin-top: 14px;
   color: var(--lime);
 }
-.pick select {
+#pick {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
   margin: 16px 0;
-  min-height: 52px;
-  max-width: 100%;
-  background: var(--ink);
-  border: 4px solid var(--cyan);
-  border-radius: 16px;
-  padding: 4px 16px;
+}
+#pick .chip {
   font-size: 18px;
+  min-height: 52px;
+  padding: 0 24px;
+}
+#pick .chip[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--ink);
+  border-color: var(--lime);
 }
 #rows {
   list-style: none;
@@ -762,6 +768,9 @@ textarea {
 body:has(#toast:not([hidden])) .screen {
   padding-bottom: 110px;
 } /* room to scroll the last button clear of it */
+body:has(#toast:not([hidden])) .hero {
+  min-height: calc(100dvh - 84px);
+}
 .hero #nameForm {
   max-width: 420px;
   animation-delay: 0s;
@@ -803,6 +812,36 @@ body:has(#toast:not([hidden])) .screen {
   font-size: 30px;
   min-height: 76px;
   padding-inline: 40px;
+}
+#out {
+  position: static;
+  translate: none;
+  width: min(92vw, 380px);
+}
+#out h2 {
+  font-size: 26px;
+  line-height: 1.25;
+}
+#gate #out a {
+  font-size: 24px;
+  min-height: 64px;
+  padding-inline: 26px;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+#gate:has(#out:not([hidden])) .in {
+  bottom: 5%;
+  gap: 8px;
+}
+#gate:has(#out:not([hidden])) #quiet {
+  display: none;
+}
+@media (max-width: 460px) {
+  html[lang='en'] #gate .big {
+    font-size: 22px;
+    padding-inline: 24px;
+  }
 }
 #gate.up {
   transform: translateY(-104%);
@@ -961,4 +1000,18 @@ body:has(#toast:not([hidden])) .screen {
   border: 0;
   border-radius: 10px;
   padding: 0 10px;
+}
+
+/* the wait for the ranking: at least as big as the countdown on the home page */
+.clock {
+  display: block;
+  font-weight: 400;
+  font-size: clamp(60px, 17vw, 92px) !important;
+  line-height: 1.1;
+  color: var(--pink);
+  text-shadow: 0 0.07em 0 #000;
+  font-variant-numeric: tabular-nums;
+}
+#makeBtn:disabled {
+  animation: none;
 }

@@ -11,7 +11,6 @@ export const $ = (id) => document.getElementById(id),
   };
 export const mobile =
   /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-export const inApp = /Instagram|FBAN|FBAV|Line\/|MicroMessenger|Threads/i.test(navigator.userAgent);
 
 export const keep = {
     get: (k) => {
@@ -37,6 +36,8 @@ export const S = {
   seenYear: 0, // the midnight whose finale has been shown
   nick: '',
   last: null, // the round that just ended
+  kept: false, // the New Year round is stored on this device, so the page may be closed
+  storyMade: false,
   country: null, // where the server says this visitor is
 
   // home
@@ -47,7 +48,6 @@ export const S = {
   countKey: '', // what the countdown shows; '' makes it draw again
   lockSaid: 0,
   lockN: 0,
-  crownSeen: false,
 
   // leaderboard
   region: '',

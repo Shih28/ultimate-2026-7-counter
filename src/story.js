@@ -51,6 +51,7 @@ export const warmUp = () => {
 export class Story {
   constructor(d) {
     this.d = d;
+    this.lang = d.lang;
     const shot = d.frames.filter((f) => f.blob || f.flat);
     this.a = shot.filter((f) => f.t < -10000);
     this.b = shot.filter((f) => f.t >= -10000 && f.t < 0);
@@ -65,7 +66,7 @@ export class Story {
     this.images = new Map();
   }
   async prepare() {
-    const text = [this.d.wish, this.d.quote, this.d.tier.name, this.d.nick].join('') + '「」敬上';
+    const text = [this.d.wish, this.d.quote, this.d.tier.name, this.d.nick, this.d.place?.region].join('') + '「」敬上第名';
     await Promise.allSettled([
       document.fonts.load(`40px 'Titan One'`),
       document.fonts.load(`900 40px 'Chiron GoRound TC'`, text),
@@ -160,7 +161,7 @@ export class Story {
       const end = Math.min(W - 90, W / 2 + Math.max(...rows.map((q) => g.measureText(q).width)) / 2);
       lettering(
         g,
-        this.d.lang === 'en' ? `From ${this.d.nick}` : `${this.d.nick} 敬上`,
+        this.d.by ? `by ${this.d.nick}` : this.d.lang === 'en' ? `From ${this.d.nick}` : `${this.d.nick} 敬上`,
         end,
         y0 + (rows.length - 1) * size * 1.25 + size * 0.62 + 34,
         42,
@@ -291,6 +292,7 @@ export class Story {
           { fill: king ? ['#fff6b0', C.yellow, C.orange] : tier.color, depth: 0.05, max: 920, alpha: seen },
         );
       }
+      if (this.d.place && z > this.score + 0.4) this.badge(g, z - this.score - 0.4);
       if (king) {
         const sway = Math.sin(t * 2.4) * 0.03;
         crown(g, W / 2, WIN.y + 34, 300, sway);
@@ -300,6 +302,39 @@ export class Story {
     } finally {
       useStage(before);
     }
+  }
+  /** The final place, slapped onto the corner of the picture like a sticker. */
+  badge(g, t) {
+    const { region, n } = this.d.place,
+      en = this.d.lang === 'en',
+      big = en ? `No. ${n}` : `第 ${n} 名`,
+      k = Math.min(1, t / 0.14);
+    g.save();
+    g.translate(WIN.x + 14, WIN.y + 36);
+    g.rotate(-0.07);
+    g.font = `900 100px ${FONT}`;
+    const wide = Math.max(250, Math.min(560, g.measureText(big).width));
+    g.translate(wide * (this.d.kind === 'king' ? 0.35 : 0.42) + 40, 78);
+    const size = (this.d.kind === 'king' ? 0.7 : 0.84) * (2.2 - 1.2 * k);
+    g.scale(size, size); // small enough to leave the title and the year in the clear
+    g.globalAlpha = k;
+    for (const [o, c] of [
+      [20, C.lime],
+      [12, C.ink],
+      [0, C.lime],
+    ]) {
+      g.fillStyle = c;
+      g.beginPath();
+      g.roundRect(-wide / 2 - 34 - o, -92 - o, wide + 68 + o * 2, 184 + o * 2, 26 + o);
+      g.fill();
+    }
+    g.fillStyle = C.ink;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(big, 0, 28, wide);
+    g.font = `900 46px ${FONT}`;
+    g.fillText(region, 0, -54, wide);
+    g.restore();
   }
   dispose() {
     this.stage?.dispose();

@@ -21,7 +21,7 @@
 
 ## 規則
 
-- 每個時區照自己的當地時間：23:30 開放進場，23:58:53 自動開打，00:03 公布 67 王。
+- 每個時區照自己的當地時間：23:30 開放進場，23:58:53 自動開打，00:01 公布 67 王和所有人的名次，公布後才能做跨年限動。
 - 一台裝置一個成績。中途斷線或重整可以接回去，次數還在，秒數照跑。
 - 名字開打前填，歸零後成績自動送出；沒訊號就先存在裝置上，公布前會一直重試。
 - 練習不進榜，也沒有跨年動畫。
@@ -29,7 +29,7 @@
 ## 安全
 
 - 密鑰只存在 Cloudflare 和 Cloud Run，不進 repo，也不會送到瀏覽器。
-- 瀏覽器只跟 Worker 說話；Cloud Run 只收帶 `X-Board-Key` 的請求，最多開 3 台，灌爆也有上限。
+- 瀏覽器只跟 Worker 說話；Cloud Run 只收帶 `X-Board-Key` 的請求，最多開 10 台，灌爆也有上限。
 - 每個 IP 有連線次數上限，每個 IP 每屆最多 1000 個名字；榜單有快取，再多人看也只問資料庫一次。
 - 鏡頭畫面、影片和願望都不離開裝置。
 
@@ -45,8 +45,7 @@ npm test
 
 **測試模式**：網址後面加 `?test=<代碼>`，可以跳到跨年夜的任何時刻，成績進獨立的測試榜。repo 裡只有代碼的指紋，沒有代碼本身。
 
-**刪掉不雅暱稱**：設定密鑰 `npx wrangler secret put ADMIN_KEY`，再送出
-`curl -X DELETE -H "Authorization: Bearer <ADMIN_KEY>" https://<網址>/api/score/<id>`（id 在公布後的 `/api/board` 回應裡）。
+**刪掉不雅暱稱**：打開 `/boss.html`，按「產生密碼」，把它存成 Worker 的 Secret `ADMIN_KEY`，之後就能在那一頁刪。密碼只存在你的瀏覽器和 Cloudflare。
 
 **改了畫面上的中文**：重跑 `scripts/subset-font.py`，新字才會第一時間出現。
 
@@ -65,6 +64,8 @@ npm test
 | `src/i18n.js`、`src/tiers.js` | 中英文文案、稱號與語錄 |
 | `worker/` | API、規則、限流、暱稱過濾、備用榜 |
 | `cloud/` | Google Cloud 上的排行榜與安裝腳本 |
+| `src/vault.js`、`src/outside.js` | 把跨年那場存在裝置上；從 App 內建瀏覽器帶出去 |
+| `boss.html`、`src/boss.js` | 刪暱稱的管理頁 |
 | `src/testmode.js`、`src/testpanel.js` | 測試模式 |
 
 字型：Titan One、Sedgwick Ave Display、Chiron GoRound TC（皆為 SIL OFL 1.1）。偵測模型：MediaPipe Pose Landmarker Lite（Apache 2.0）。

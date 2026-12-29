@@ -1,7 +1,7 @@
 import * as audio from './audio.js';
 import * as api from './api.js';
 import { calm } from './scene.js';
-import { ROUND_MS, now, season, setServerTime } from './clock.js';
+import { ROUND_MS, lastMidnight, now, season, setServerTime } from './clock.js';
 import { lang, setLang, store, t } from './i18n.js';
 import { pop } from './fx.js';
 import { tierFor } from './tiers.js';
@@ -10,12 +10,14 @@ import { drawGate } from './gate.js';
 import { testing } from './testmode.js';
 import { playRound } from './game.js';
 import { warmUp } from './story.js';
-import { $, inApp, keep, S } from './state.js';
+import { $, keep, S } from './state.js';
+import { copyAddress, inApp, outsideWords } from './outside.js';
+import { dropRound, getRound, putRound } from './vault.js';
 import { show, fit, paintWall, stage, hero, room, resultNumber } from './view.js';
-import { cutOff, countdown, toast } from './home.js';
-import { boardMode, loadBoard, boardClock, drawBoard } from './board.js';
-import { takeName, hold, rescue, iAmKing, rankClock, fillResult } from './post.js';
-import { makingArt } from './share.js';
+import { cutOff, countdown, toast, roundWaits } from './home.js';
+import { boardMode, loadBoard, boardClock, drawBoard, placeClock } from './board.js';
+import { takeName, hold, rescue, rankClock, fillResult } from './post.js';
+import { makeStory, makingArt } from './share.js';
 
 // ------------------------------------------------------------ words
 function words() {
@@ -28,6 +30,7 @@ function words() {
   $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn');
   $('nick').placeholder = $('lateNick').placeholder = t('namePh');
   $('wish').placeholder = t('wishPh');
+  outsideWords();
   S.countKey = '';
   if (S.last) fillResult();
   if (S.shareKey) $('shareMsg').textContent = t(S.shareKey);
@@ -53,6 +56,7 @@ const tick = (ts) => {
     if (!$('making').hidden) makingArt(ts);
     else room('ready', ts);
   }
+  if (S.screen !== 'game') placeClock();
   midnight();
   toast();
 };
@@ -107,6 +111,7 @@ async function go(kind, { mode = 'camera', target = season().target, demo = fals
       return;
     }
     S.last = { ...res, kind, target, tier: tierFor(res.count, res.seconds) };
+    if (live && mode === 'camera') keepRound();
     fillResult(true);
     await show('result');
     audio.play('hit', 0.6);
@@ -128,6 +133,42 @@ async function go(kind, { mode = 'camera', target = season().target, demo = fals
     S.playing = false;
   }
 }
+/** Stores the round, so the page can be closed while the ranking is worked out. */
+function keepRound() {
+  S.kept = S.storyMade = false;
+  $('wish').value = '';
+  putRound({ last: S.last, nick: S.nick }).then(
+    () => {
+      S.kept = true;
+      fillResult();
+    },
+    (e) => console.warn(e),
+  );
+}
+/** Brings a stored round back after the page was closed. */
+async function restoreRound() {
+  const kept = await getRound().catch(() => null);
+  if (!kept || S.last || S.playing) return;
+  if (kept.last.target !== lastMidnight() || now() - kept.last.target > 7 * 86400000) {
+    if (now() > kept.last.target) dropRound(); // an old party
+    return;
+  }
+  rescue(); // a score that never got through goes first
+  const mine = keep.get('mine'),
+    { target, count, times } = kept.last;
+  S.last = kept.last;
+  S.kept = true;
+  S.nick = kept.nick || S.post?.name || mine?.name || '';
+  $('wish').value = keep.get('wish') ?? '';
+  S.post ??=
+    mine?.target === target
+      ? { ...mine, times, state: 'done', place: mine.final ? mine.rank : 0 }
+      : { target, name: S.nick, count, times, state: 'fail', error: 'closed' };
+}
+$('wish').addEventListener('input', () => keep.set('wish', $('wish').value));
+addEventListener('beforeunload', (e) => {
+  if (S.last?.live && S.last.mode === 'camera' && !S.kept && !S.storyMade) e.preventDefault(); // the only copy is in this page
+});
 /** Anyone still on the site at zero gets the finale, playing or not. */
 function midnight() {
   const { target } = season();
@@ -157,20 +198,13 @@ const home = () => {
   return show('home');
 };
 $('againBtn').onclick = $('resHome').onclick = $('camHome').onclick = home;
-$('camCopy').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    $('camCopy').textContent = t('copied');
-  } catch {
-    /* no clipboard */
-  }
-};
+$('camCopy').onclick = () => copyAddress($('camCopy'));
+$('outCopy').onclick = () => copyAddress($('outCopy'));
 $('toast').onclick = () => {
   if (S.playing) return;
   S.job?.abort();
   $('clip').pause();
-  if (iAmKing()) {
-    S.crownSeen = true;
+  if (roundWaits()) {
     fillResult();
     show('result');
   } else go('live', { mode: S.last?.mode === 'tap' ? 'tap' : 'camera' });
@@ -202,6 +236,7 @@ $('bSub').onclick = () => {
 $('lang').onclick = () => {
   setLang(lang === 'zh' ? 'en' : 'zh');
   words();
+  if (S.screen === 'story' && S.story?.lang !== lang) makeStory(); // the video speaks the same language as the page
 };
 const setSound = (on) => {
   audio.unlock();
@@ -239,7 +274,6 @@ $('sound').onclick = () => {
   $('sound').textContent = t(audio.muted ? 'soundOff' : 'soundOn');
   audio.play('spray');
 };
-$('region').onchange = (e) => loadBoard(e.target.value);
 let popN = 0;
 addEventListener('pointerup', () => {
   if (!S.gated) audio.unlock();
@@ -259,7 +293,7 @@ if (store.get('muted')) audio.setMuted(true);
 let syncedAt = 0;
 async function sync() {
   const a = Date.now();
-  if (a - syncedAt < 5 * 60000) return;
+  if (a - syncedAt < 25 * 60000) return;
   syncedAt = a;
   try {
     const r = await api.getTime();
@@ -277,10 +311,11 @@ words();
 requestAnimationFrame(tick);
 setInterval(() => {
   if (!document.hidden) sync();
-}, 15 * 60000);
+}, 60 * 60000); // each one counts against the free plan's daily requests
 sync().then(() => {
-  rescue();
-}); // a score that was still on its way
+  rescue(); // a score that was still on its way
+  restoreRound();
+});
 if (testing)
   import('./testpanel.js').then((m) =>
     m.open({
@@ -293,7 +328,8 @@ if (testing)
         S.countKey = '';
         S.nick = '';
         S.seenYear = 0;
-        S.crownSeen = false;
+        S.storyMade = S.kept = false;
+        dropRound();
       },
       finale: () => go('live', { demo: true }),
       playing: () => S.playing,

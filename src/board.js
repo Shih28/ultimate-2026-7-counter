@@ -1,14 +1,16 @@
 import * as api from './api.js';
 import { REVEAL_MS, lastMidnight, now } from './clock.js';
 import { regionName, t } from './i18n.js';
-import { $, el, keep, S } from './state.js';
+import { $, clockText, el, keep, S } from './state.js';
 import { fillRank } from './post.js';
 
 // ------------------------------------------------------------ leaderboard
-// Three faces: a vacancy before midnight, "counting" for three minutes, then the king.
+// Three faces: a vacancy before midnight, "working out the ranking" for one minute, then the king.
 let boardMiss = 0;
-export const boardWait = () => (S.boardState === 'ok' ? 60000 : Math.min(60000, 5000 * 2 ** boardMiss));
+export const boardWait = () => (S.boardState === 'ok' ? 600000 : Math.min(60000, 5000 * 2 ** boardMiss));
 
+/** Milliseconds until the ranking is announced. */
+export const untilReveal = () => lastMidnight() + REVEAL_MS - now();
 export const boardMode = () => {
   const m = lastMidnight();
   return !m ? 'hire' : now() < m + REVEAL_MS ? 'count' : 'king';
@@ -35,24 +37,38 @@ export async function loadBoard(r = S.region) {
     S.boardState = 'off';
     boardMiss++;
   }
-  if (S.boardState === 'ok') finalPlace(target);
   drawBoard();
   if (S.screen === 'result') fillRank();
 }
-/** The place told right after the round was only the place so far. Below the 67 names shown, ask once more when the count is closed. */
-async function finalPlace(target) {
+export function bigClock(box) {
+  const text = clockText(Math.max(0, untilReveal()));
+  if (box.textContent !== text) box.textContent = text;
+}
+let askAt = 0,
+  asked = 0;
+/** The place told right after the round is only the place so far. Once the ranking is out, settle the final one: from the board if it is on it, else by asking. */
+export async function placeClock() {
   const mine = myEntry();
-  if (!mine || mine.final || (S.region === mine.region && S.board.rows.some((r) => r.id === mine.id))) return;
-  try {
-    const got = await api.getRank(mine.id, target);
-    if (!got) return;
-    keep.set('mine', { ...mine, rank: got.rank, final: true });
-    if (S.post?.id === mine.id) S.post.rank = got.rank;
-    S.rankText = '';
-    drawBoard();
-  } catch {
-    /* the place so far stays; the next refresh asks again */
+  if (!mine || boardMode() !== 'king') return void (askAt = asked = 0);
+  if (mine.final) {
+    if (S.post?.id === mine.id) S.post.place = mine.rank;
+    return;
   }
+  if (S.boardState === 'loading') return;
+  let place = S.board?.open && S.region === mine.region ? S.board.rows.findIndex((r) => r.id === mine.id) + 1 : 0;
+  if (!place) {
+    askAt ||= now() + Math.random() * 3000; // not everybody in the same instant
+    if (now() < askAt) return;
+    askAt = now() + 9500 + 3000 * 2 ** Math.min(4, asked++); // longer than one request can take
+    place = await api.getRank(mine.id, mine.target).then(
+      (r) => r?.rank,
+      () => 0,
+    );
+    if (!place) return;
+  }
+  keep.set('mine', { ...mine, rank: place, final: true });
+  if (S.post?.id === mine.id) S.post.place = place;
+  drawBoard();
 }
 /** Moves from one face to the next on time, and tries again when the board could not be reached. */
 export function boardClock() {
@@ -66,6 +82,7 @@ export function boardClock() {
     if (mode === 'king') loadBoard(S.region);
     else drawBoard();
   }
+  if (mode === 'count') bigClock($('bWho'));
   if (mode === 'king' && S.boardState !== 'loading' && now() - S.boardAt > boardWait() && !document.hidden) loadBoard(S.region);
 }
 export function drawBoard() {
@@ -88,7 +105,9 @@ export function drawBoard() {
   $('bSub').textContent = t(sub);
   $('bFoot').textContent = t(foot);
   S.bust = king ? 'king' : 'empty';
-  $('bWho').replaceChildren(...(king ? [document.createTextNode(king.name), el('small', '', `67 × ${king.count}`)] : []));
+  $('bWho').classList.toggle('clock', mode === 'count');
+  if (mode === 'count') bigClock($('bWho'));
+  else $('bWho').replaceChildren(...(king ? [document.createTextNode(king.name), el('small', '', `67 × ${king.count}`)] : []));
   const mine = myEntry(),
     at = rows.findIndex((r) => r.id === mine?.id);
   $('rows').replaceChildren(
@@ -104,18 +123,17 @@ export function drawBoard() {
     }),
   );
   $('bMine').textContent =
-    mode === 'king' && mine && at < 0 && S.board?.open
+    mode === 'king' && mine?.final && at < 0 && S.board?.open
       ? t('mine', { region: regionName(mine.region), n: mine.rank, c: mine.count })
       : '';
-  const seen = S.board?.regions ?? [],
-    list = [...new Set([S.country, S.region, ...seen.map((x) => x.region)].filter((x) => x && x !== 'ALL'))];
-  $('pick').hidden = mode !== 'king' || !S.board || list.length < 2;
-  $('region').replaceChildren(
-    ...[...list, 'ALL'].map((c) => {
-      const o = el('option', '', regionName(c));
-      o.value = c;
-      o.selected = c === S.region;
-      return o;
-    }),
-  );
+  const own = mine?.region ?? S.country; // two boards to choose from: the visitor's own country and the world
+  $('pick').hidden = mode !== 'king' || !S.board || !own;
+  for (const [id, region] of [
+    ['pickOwn', own],
+    ['pickAll', 'ALL'],
+  ]) {
+    $(id).textContent = region ? regionName(region) : '';
+    $(id).setAttribute('aria-pressed', S.region === region);
+    $(id).onclick = () => S.region !== region && loadBoard(region);
+  }
 }

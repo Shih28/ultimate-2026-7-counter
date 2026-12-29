@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
     build: {
       target: 'es2022',
       outDir: artifact ? 'dist-artifact' : 'dist',
+      rollupOptions: artifact ? {} : { input: ['index.html', 'boss.html'] },
       assetsInlineLimit: artifact ? 1e6 : 0,
       chunkSizeWarningLimit: 1500,
     },

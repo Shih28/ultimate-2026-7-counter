@@ -64,21 +64,7 @@ async function count(year, region, more = {}) {
   return Number(r[0].result.aggregateFields.n.integerValue);
 }
 
-const known = new Map(); // countries this instance has listed, or is listing right now
-function listRegion(year, region) {
-  const k = `${year}-${region}`;
-  if (!known.has(k))
-    known.set(
-      k,
-      firestore(':commit', { writes: [{ update: { name: `${DB}/regions/${k}`, fields: wrap({ region, year }) } }] }).catch(
-        (e) => {
-          known.delete(k);
-          console.error(e);
-        },
-      ),
-    );
-  return known.get(k);
-}
+let busy = 0; // posts being handled right now
 async function add({ year, id, name, region, count: n, s, at }) {
   const row = { name, count: n, region, s, at };
   let mine = row;
@@ -93,8 +79,8 @@ async function add({ year, id, name, region, count: n, s, at }) {
     if (e.status !== 'ALREADY_EXISTS' && e.status !== 'FAILED_PRECONDITION') throw e;
     mine = await find(year, id); // sent before: the first score stands
   }
-  await listRegion(year, region);
-  // The score is safe by now. If counting the others is slow, leave the ranks out instead of failing the whole post.
+  // The score is safe by now. The place so far is a nicety: left out in the rush, or when counting the others fails.
+  if (busy > 20) return { count: mine.count, rank: null, worldRank: null };
   return {
     count: mine.count,
     rank: null,
@@ -132,28 +118,11 @@ function cached(key, ms, make) {
   if (memo.size > 500) memo.delete(memo.keys().next().value);
   return p;
 }
-const regions = (year) =>
-  cached(`r${year}`, 30000, async () => {
-    const rows = await firestore(':runQuery', {
-      structuredQuery: {
-        from: [{ collectionId: 'regions' }],
-        where: { fieldFilter: { field: { fieldPath: 'year' }, op: 'EQUAL', value: { integerValue: String(year) } } },
-        limit: 60,
-      },
-    });
-    const codes = rows.filter((r) => r.document).map((r) => open(r.document.fields).region);
-    return (await Promise.all(codes.map(async (region) => ({ region, players: await count(year, region) })))).sort(
-      (a, b) => b.players - a.players,
-    );
-  });
 const top = (year, region, n) =>
   cached(`t${year}-${region}`, 3000, async () => {
-    const [rows, all] = await Promise.all([
-      firestore(`/${list(year, region)}:runQuery`, {
-        structuredQuery: { from, orderBy: [{ field, direction: 'DESCENDING' }], limit: n },
-      }),
-      regions(year),
-    ]);
+    const rows = await firestore(`/${list(year, region)}:runQuery`, {
+      structuredQuery: { from, orderBy: [{ field, direction: 'DESCENDING' }], limit: n },
+    });
     return {
       rows: rows
         .filter((r) => r.document)
@@ -161,7 +130,6 @@ const top = (year, region, n) =>
           const f = open(d.fields);
           return { id: d.name.split('/').pop(), name: f.name, count: f.count, region: f.region };
         }),
-      regions: all,
     };
   });
 async function remove(year, id) {
@@ -207,7 +175,7 @@ http
             typeof b.name === 'string' &&
             b.name &&
             b.name.length <= 48;
-        return ok ? reply(res, 200, await add(b)) : reply(res, 400, { error: 'body' });
+        return ok ? reply(res, 200, await (busy++, add(b)).finally(() => busy--)) : reply(res, 400, { error: 'body' });
       }
       reply(res, 404, { error: 'not_found' });
     } catch (e) {

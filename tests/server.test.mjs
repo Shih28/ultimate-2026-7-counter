@@ -16,7 +16,7 @@ test('only a real local New Year midnight is a target', () => {
   assert.ok(!validTarget('x'));
 });
 test('doors', () => {
-  assert.ok(canSubmit(taipei + 60000, taipei));
+  assert.ok(canSubmit(taipei + 50000, taipei));
   assert.ok(!canSubmit(taipei - 60000, taipei));
 });
 test('honest round passes', () => assert.equal(ok(), null));

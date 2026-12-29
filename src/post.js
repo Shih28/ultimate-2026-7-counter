@@ -4,8 +4,8 @@ import { REVEAL_MS, lastMidnight, now } from './clock.js';
 import { lang, regionName, t } from './i18n.js';
 import { pop } from './fx.js';
 import { cleanName, isBadName } from '../worker/names.js';
-import { $, el, keep, clockText, S } from './state.js';
-import { boardWait, boardMode, loadBoard } from './board.js';
+import { $, el, keep, S } from './state.js';
+import { bigClock, boardWait, boardMode, loadBoard, untilReveal } from './board.js';
 
 /** Returns what is wrong with a nickname, or '' and remembers it. */
 export function takeName(raw) {
@@ -20,7 +20,7 @@ export function takeName(raw) {
 // The score posts itself. It waits in storage until it is through, so a dead spot or a reload does not lose it.
 const closing = (p) => now() > p.target + REVEAL_MS - 4000;
 /** Keeps the score safe, then sends it within a few seconds: spread out, so midnight is not one big stampede. */
-export function hold(p, wait = Math.random() * 7000) {
+export function hold(p, wait = Math.random() * 20000) {
   S.post = { ...p, state: 'wait', tries: 0 };
   keep.set('pending', p);
   setTimeout(send, wait);
@@ -93,71 +93,75 @@ const cheer = () => {
   for (let i = 0; i < 6; i++)
     setTimeout(() => pop(Math.random() * innerWidth, innerHeight * (0.3 + Math.random() * 0.5), 220), i * 70);
 };
-export const iAmKing = () =>
-  !!(
-    S.board?.open &&
-    S.region === S.post?.region &&
-    S.last?.live &&
-    S.post?.state === 'done' &&
-    S.post.target === lastMidnight() &&
-    S.board.rows[0]?.id === S.post.id
-  );
-let crowned = false;
+export const iAmKing = () => !!S.last?.live && S.post?.place === 1;
+/** A New Year story carries the final place, so it waits for it. Without a score, or if the server stays away, it goes on without. */
+export const storyReady = () => {
+  const p = S.post;
+  return !S.last?.live || S.last.mode !== 'camera' || !p || !!p.place || p.state === 'fail' || untilReveal() < -30000;
+};
+let told = false; // the verdict makes a noise once
+/** The wait, then the verdict, without touching anything. */
 export function rankClock() {
-  // the wait, then the verdict, without touching anything
-  if (S.post?.state === 'name' && closing(S.post)) send();
-  if (S.post?.state !== 'done' || !S.last?.live) return;
-  if (
-    boardMode() === 'king' &&
-    S.boardState !== 'loading' &&
-    (!S.board?.open || S.region !== S.post.region) &&
-    now() - S.boardAt > boardWait()
-  )
-    loadBoard(S.post.region);
-  else if (boardMode() !== 'king' || S.rankText === '') fillRank();
+  const p = S.post;
+  if (!p || !S.last?.live) return;
+  if (p.state === 'name' && closing(p)) send();
+  const mine = S.board?.open && S.region === p.region;
+  if (p.state === 'done' && boardMode() === 'king' && !mine && S.boardState !== 'loading' && now() - S.boardAt > boardWait())
+    loadBoard(p.region);
+  fillRank();
 }
 export function fillRank() {
-  const box = $('rank');
-  if (S.screen === 'home') S.countKey = '';
   const on = !!S.last?.live && S.last.mode === 'camera' && !!S.post,
-    p = S.post ?? {};
-  box.hidden = !on || p.state === 'name';
+    p = S.post ?? {},
+    box = $('rank');
+  if (S.screen === 'home') S.countKey = '';
   $('nameForm').hidden = !p.count || p.state !== 'name';
   if (!$('nameForm').hidden) {
-    const spot = S.screen === 'home' ? $('sub') : $('rank');
+    const spot = S.screen === 'home' ? $('sub') : box;
     if (spot.previousElementSibling !== $('nameForm')) spot.before($('nameForm'));
   }
+  box.hidden = !on || (p.state === 'name' && untilReveal() < 0);
   $('rankRetry').hidden = !on || p.state !== 'retry';
+  const ready = storyReady(),
+    label = t(!ready ? 'makeWait' : iAmKing() ? 'makeKing' : 'make');
+  $('makeBtn').disabled = !ready;
+  if ($('makeBtn').textContent !== label) $('makeBtn').textContent = label;
   if (!on) return;
+  const waiting = p.state !== 'fail' && untilReveal() > 0,
+    king = S.board?.open && S.region === p.region ? S.board.rows[0] : null;
   let a,
     b = '';
-  const king = S.board?.open && S.region === p.region ? S.board.rows[0] : null;
-  if (p.state === 'done') {
-    if (iAmKing()) {
-      a = t('rankKing');
-      b = t('rankKingSub');
-      if (!crowned) {
-        crowned = true;
-        cheer();
-        audio.play('chord', 1);
-      }
-    } else {
-      const at = king ? S.board.rows.findIndex((r) => r.id === p.id) : -1;
-      const n = at >= 0 ? at + 1 : p.rank;
-      a = n ? t('ranked', { region: regionName(p.region), n }) : t('posted');
-      b = king
-        ? t('rankLost', { name: king.name, c: king.count })
-        : boardMode() === 'king'
-          ? t('boardLoading')
-          : t('rankWait', { t: clockText(p.target + REVEAL_MS - now()) });
-    }
+  if (waiting) {
+    a = t('rankTitle');
+    b =
+      p.state === 'done'
+        ? p.rank
+          ? t('rankNow', { region: regionName(p.region), n: p.rank })
+          : t('countFoot')
+        : p.state === 'retry'
+          ? t(`err_${p.error}`)
+          : p.state === 'name'
+            ? t('countFoot')
+            : t('rankSending');
   } else if (p.state === 'fail' || p.state === 'retry') a = t(`err_${p.error}`) ?? t('err_server');
-  else a = t('rankSending');
-  $('makeBtn').textContent = t(iAmKing() ? 'makeKing' : 'make');
-  const key = `${a}|${b}`;
-  if (key === S.rankText) return;
-  S.rankText = key;
-  box.replaceChildren(document.createTextNode(a), ...(b ? [el('small', '', b)] : []));
+  else if (p.place === 1) [a, b] = [t('rankKing'), t('rankKingSub')];
+  else if (p.place)
+    [a, b] = [
+      t('ranked', { region: regionName(p.region), n: p.place }),
+      king ? t('rankLost', { name: king.name, c: king.count }) : '',
+    ];
+  else a = t('rankChecking');
+  if (p.place && !told && S.screen === 'result') {
+    told = true;
+    audio.play('chord', 1);
+    if (p.place === 1) cheer();
+  }
+  const key = `${a}|${b}|${waiting}`;
+  if (key !== S.rankText) {
+    S.rankText = key;
+    box.replaceChildren(document.createTextNode(a), ...(waiting ? [el('b', 'clock')] : []), ...(b ? [el('small', '', b)] : []));
+  }
+  if (waiting) bigClock(box.querySelector('.clock'));
 }
 $('rankRetry').onclick = send;
 $('nameForm').onsubmit = (e) => {
@@ -179,7 +183,7 @@ export function fillResult(fresh = false) {
   $('resQuote').textContent = quote;
   if (fresh) {
     S.rankText = '';
-    crowned = false;
+    told = false;
     $('resCount').setAttribute('aria-label', String(S.last.count));
     $('nameMsg').textContent = '';
     $('resTier').style.animation = 'none';
@@ -187,6 +191,7 @@ export function fillResult(fresh = false) {
     $('resTier').style.animation = '';
   }
   $('wishForm').hidden = !live;
+  $('wishNote').textContent = t(S.kept ? 'wishNote' : 'wishNoteStay');
   $('drill').hidden = live && S.last.mode === 'camera';
   $('drillMake').hidden = $('drillAgain').hidden = live;
   $('resNote').textContent = t(live ? 'tapNote' : 'resultPractice');

@@ -104,12 +104,12 @@ function openYear(url, now, mode) {
 async function board(env, url, country, year) {
   const q = url.searchParams.get('region') ?? '',
     region = q === 'ALL' || /^[A-Z]{2}$/.test(q) ? q : country;
-  if (!year) return { region, open: false, rows: [], regions: [] };
+  if (!year) return { region, open: false, rows: [] };
   const key = `${year}-${region}`,
     hit = cache.get(key);
   if (hit && hit.until > Date.now()) return hit.data;
   const got = await store(env).top(year, region),
-    data = { region, open: true, rows: got.rows, regions: got.regions };
+    data = { region, open: true, rows: got.rows };
   if (cache.size > 300) cache.delete(cache.keys().next().value);
   cache.set(key, { data, until: Date.now() + 4000 });
   return data;
@@ -259,18 +259,7 @@ export class Board extends DurableObject {
               TOP,
             )
             .toArray();
-    const old = (this.seen ??= new Map()).get(year),
-      regions =
-        old?.until > Date.now()
-          ? old.regions
-          : this.sql
-              .exec(
-                'SELECT region, COUNT(*) AS players FROM entries WHERE year = ? GROUP BY region ORDER BY players DESC LIMIT 60',
-                year,
-              )
-              .toArray();
-    if (regions !== old?.regions) this.seen.set(year, { regions, until: Date.now() + 20000 }); // counting everyone is the costly part
-    return { rows, regions };
+    return { rows };
   }
   remove(year, id) {
     this.sql.exec('DELETE FROM entries WHERE year = ? AND id = ?', year, id);

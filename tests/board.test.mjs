@@ -113,13 +113,13 @@ async function check(t, env) {
     assert.equal(better.count, p.count);
     assert.equal(better.id, p.id);
   });
-  await t.test('nothing is shown before 00:03:00, and nothing is accepted after the count closes', async () => {
-    at(179000);
+  await t.test('nothing is shown before 00:01:00, and nothing is accepted after the doors close', async () => {
+    at(59000);
     assert.deepEqual((await board('TW')).rows, []);
     assert.equal((await ask(`/api/rank?target=${TAIPEI}&id=${all[0].id}`)).mine, null);
     assert.equal((await post({ ...all[0], device: randomBytes(16).toString('hex') })).error, 'closed');
   });
-  at(180500);
+  at(60500);
   for (const region of ['TW', 'JP', 'US', 'ALL'])
     await t.test(`${region}: right people, right order, right king`, async () => {
       const want = order(region === 'ALL' ? all : all.filter((p) => p.country === region)),
@@ -127,7 +127,6 @@ async function check(t, env) {
       assert.ok(got.open);
       assert.deepEqual(names(got.rows), names(want.slice(0, 67)));
       assert.equal(got.rows[0].id, want[0].id);
-      for (const r of got.regions) assert.equal(r.players, all.filter((p) => p.country === r.region).length);
     });
   await t.test('everyone gets the right final place, also below the 67 shown', async () => {
     const world = order(all);
@@ -150,8 +149,8 @@ async function check(t, env) {
     env.CLOCK_OFFSET_MS = 0;
     const shift = TAIPEI + 5000 - Date.now();
     assert.ok((await post(star, { test: shift }, h)).ok);
-    assert.equal((await board('TW', `&test=${shift + 180000}`, { headers: h })).rows[0].name, '測試員');
-    at(181000);
+    assert.equal((await board('TW', `&test=${shift + 60000}`, { headers: h })).rows[0].name, '測試員');
+    at(61000);
     assert.ok(!(await board('ALL')).rows.some((r) => r.name === '測試員'));
   });
 }

@@ -43,7 +43,7 @@ except Exception: pass')  # first version of this script kept it in the service 
     printf '%s' "$KEY" | gcloud secrets versions add board-key --data-file=- --quiet || die "鑰匙沒放進保險箱"
   fi
   retry gcloud secrets add-iam-policy-binding board-key --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --quiet || die "鑰匙權限沒設成"
-  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT" --set-secrets="BOARD_SECRET=board-key:latest" --allow-unauthenticated --min-instances=0 --max-instances=3 --max=3 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
+  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT" --set-secrets="BOARD_SECRET=board-key:latest" --allow-unauthenticated --min-instances=0 --max-instances=10 --max=10 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
   if ! gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}"; then
     say "第一種上傳方式沒成功，換另一種再試"; sleep 45
     gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}" || { gcloud services enable storage.googleapis.com --quiet; gcloud beta run deploy "$NAME" --source="$DIR" --no-build --base-image=nodejs24 --command=node --args=server.js "${FLAGS[@]}"; } || die "程式沒上傳成功"

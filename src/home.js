@@ -1,5 +1,5 @@
 import { LOBBY_MS, PULL_MS, ROUND_MS, now, season, split } from './clock.js';
-import { lang, t } from './i18n.js';
+import { lang, t, regionName } from './i18n.js';
 import { $, el, keep, clockText, S } from './state.js';
 import { iAmKing } from './post.js';
 
@@ -78,13 +78,20 @@ export function countdown() {
   $('sub').textContent = back || open ? t(back ? 'sub_rejoin' : 'sub_live') : '';
 }
 
+/** The New Year round is still here to make a story of, and the player is on the home page. */
+export const roundWaits = () =>
+  S.screen === 'home' && !S.gated && !S.playing && !S.storyMade && !!S.last?.live && S.last.mode === 'camera';
 export function toast() {
-  if (S.screen !== 'game' && S.screen !== 'result' && !S.crownSeen && !S.gated && iAmKing() && S.story?.kind !== 'king') {
-    const s = `${t('rankKing')} ${t('makeKing')}`;
+  if (roundWaits()) {
+    const s = !S.post?.place
+      ? t('backToRound')
+      : iAmKing()
+        ? `${t('rankKing')} ${t('makeKing')}`
+        : `${t('ranked', { region: regionName(S.post.region), n: S.post.place })} · ${t('make')}`;
     if ($('toast').textContent !== s) $('toast').textContent = s;
     $('toast').hidden = false;
     return;
-  } // crowned while looking elsewhere
+  }
   const open = liveOpen() && (S.screen === 'result' || S.screen === 'story') && now() > soonSnooze;
   if ($('toast').hidden === open) $('toast').hidden = !open;
   if (open) {

@@ -46,7 +46,7 @@
     <div id="bWho" role="status"></div>
     <ol id="rows"></ol>
     <p id="bMine"></p>
-    <label class="pick" id="pick" hidden><span class="sr">Region</span><select id="region"></select></label>
+    <div class="pick" id="pick" hidden><button id="pickOwn" class="chip" type="button"></button><button id="pickAll" class="chip" type="button"></button></div>
     <p id="bFoot"></p>
   </section>
 </main>
@@ -90,7 +90,7 @@
   <form id="wishForm">
     <label for="wish" data-t="wishLabel"></label>
     <textarea id="wish" maxlength="60" rows="2"></textarea>
-    <p class="note" data-t="wishNote"></p>
+    <p class="note" id="wishNote"></p>
     <button class="big hot" id="makeBtn" data-t="make"></button>
   </form>
   <div id="drill" hidden>
@@ -120,7 +120,7 @@
 </main>
 
 <button id="toast" hidden></button>
-<div id="gate"><canvas id="shutter" aria-hidden="true"></canvas><div class="in"><button id="enter" class="big hot" data-t="enter"></button><button id="quiet" class="link" data-t="quiet"></button></div></div>
+<div id="gate"><canvas id="shutter" aria-hidden="true"></canvas><div class="in"><div id="out" class="card" hidden><h2 data-t="outTitle"></h2><p data-t="outHow"></p><a id="outGo" class="big hot"></a><button id="outCopy" class="link" data-t="copy"></button></div><button id="enter" class="big hot" data-t="enter"></button><button id="quiet" class="link" data-t="quiet"></button></div></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <script type="module" src="/src/main.js"></script>
 </body>

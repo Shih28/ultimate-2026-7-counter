@@ -2,7 +2,7 @@
 export const ROUND_MS = 67000;
 export const MAX_PER_SEC = 10;
 export const SEASONS = [2027, 2037];
-export const REVEAL_MS = 180000; // the king is announced this long after local midnight
+export const REVEAL_MS = 60000; // the king is announced this long after local midnight
 const MIN = 60000;
 
 /** target must be local midnight of a season's New Year in a real UTC offset. */

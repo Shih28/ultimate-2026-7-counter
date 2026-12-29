@@ -32,12 +32,14 @@ const cache = new Map(); // per-isolate, a few seconds, keeps the midnight rush 
 
 // ---------------------------------------------------------------- where the scores live
 /** Google Cloud when BOARD_URL and BOARD_KEY are set; until then the Durable Object below stands in. The two never mix. */
-const onGoogle = (env) => !!(env.BOARD_URL && env.BOARD_KEY);
+const setting = (env, name) => String(env[name] ?? '').trim(); // a pasted value often brings a space or a line break along
+const missing = (env) => ['BOARD_URL', 'BOARD_KEY'].filter((name) => !setting(env, name));
+const onGoogle = (env) => !missing(env).length;
 const local = (env) => env.BOARD.get(env.BOARD.idFromName('main'));
 async function google(env, path, init = {}) {
-  const r = await fetch(new URL(path, env.BOARD_URL), {
+  const r = await fetch(new URL(path, setting(env, 'BOARD_URL')), {
     ...init,
-    headers: { 'Content-Type': 'application/json', 'X-Board-Key': env.BOARD_KEY },
+    headers: { 'Content-Type': 'application/json', 'X-Board-Key': setting(env, 'BOARD_KEY') },
     signal: AbortSignal.timeout(7000),
   });
   if (!r.ok) throw new Error(`google ${r.status}`);
@@ -53,7 +55,7 @@ const store = (env) =>
       }
     : local(env);
 let secret = null; // turns device numbers into public ids
-const secretOf = async (env) => (onGoogle(env) ? env.BOARD_KEY : (secret ??= await local(env).secret()));
+const secretOf = async (env) => (onGoogle(env) ? setting(env, 'BOARD_KEY') : (secret ??= await local(env).secret()));
 
 // Attack limits. Per address: a burst limit at the edge, then a hard cap on how many names it can put on one board.
 const PER_ADDRESS = 1000; // generous, because a whole party or phone network can share one address
@@ -155,7 +157,10 @@ export default {
                 },
               ),
           };
-        return json({ ok: health.ok, board: where }, health.ok ? 200 : 503);
+        return json(
+          { ok: health.ok, board: where, ...(where === 'cloudflare' && { missing: missing(env) }) },
+          health.ok ? 200 : 503,
+        );
       }
       if (route === 'POST /api/score') {
         const origin = req.headers.get('Origin');

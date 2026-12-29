@@ -7,7 +7,8 @@ main() {
   local SRC="https://raw.githubusercontent.com/Shih28/ultimate-2026-7-counter/main/cloud"
   say() { printf '\n\033[1;33m%s\033[0m\n' "$*"; }
   die() { printf '\n\033[1;31m停在這裡：%s\033[0m\n把上面的訊息截圖貼回對話就好（畫面上如果有 BOARD_KEY，請先遮掉）。\n' "$*"; exit 1; }
-  retry() { local n; for n in 1 2 3 4 5 6; do "$@" && return 0; sleep $((n * 5)); done; return 1; }  # new accounts take a moment to spread
+  # New accounts take a moment to spread, so the first refusals are expected and only the last one is shown.
+  retry() { local n out; for n in 1 2 3 4 5 6; do out=$("$@" 2>&1) && return 0; echo "  Google 還在準備，等一下自動再試（$n/6）"; sleep $((n * 5)); done; echo "$out"; return 1; }
 
   say "1/6 使用專案 $PROJECT"
   gcloud config set project "$PROJECT" --quiet || die "找不到專案 $PROJECT"
@@ -25,8 +26,8 @@ main() {
   say "4/6 設定權限"
   local SA="$NAME@$PROJECT.iam.gserviceaccount.com" BUILDER="$NUMBER-compute@developer.gserviceaccount.com"
   gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || gcloud iam service-accounts create "$NAME" --display-name="67 leaderboard" --quiet || die "服務帳號沒建成"
-  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/datastore.user --condition=None --quiet >/dev/null || die "資料庫權限沒設成"
-  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$BUILDER" --role=roles/run.builder --condition=None --quiet >/dev/null || die "建置權限沒設成"
+  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/datastore.user --condition=None --quiet || die "資料庫權限沒設成"
+  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$BUILDER" --role=roles/run.builder --condition=None --quiet || die "建置權限沒設成"
 
   say "5/6 上傳排行榜程式（大約 2 到 4 分鐘）"
   local DIR KEY URL; DIR=$(mktemp -d) || die "沒有暫存空間"
@@ -36,7 +37,7 @@ main() {
 try: print(next(e["value"] for e in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]["env"] if e["name"]=="BOARD_KEY"))
 except Exception: pass')
   [ -n "$KEY" ] || KEY=$(openssl rand -hex 32)
-  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="BOARD_KEY=$KEY,GOOGLE_CLOUD_PROJECT=$PROJECT" --allow-unauthenticated --min-instances=0 --max-instances=3 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
+  local FLAGS=(--region="$REGION" --service-account="$SA" --set-env-vars="BOARD_KEY=$KEY,GOOGLE_CLOUD_PROJECT=$PROJECT" --allow-unauthenticated --min-instances=0 --max-instances=3 --max=3 --concurrency=80 --cpu=1 --memory=512Mi --timeout=15 --quiet)
   if ! gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}"; then
     say "第一種上傳方式沒成功，換另一種再試"; sleep 45
     gcloud run deploy "$NAME" --source="$DIR" "${FLAGS[@]}" || { gcloud services enable storage.googleapis.com --quiet; gcloud beta run deploy "$NAME" --source="$DIR" --no-build --base-image=nodejs24 --command=node --args=server.js "${FLAGS[@]}"; } || die "程式沒上傳成功"

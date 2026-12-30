@@ -66,7 +66,7 @@ export class Story {
     this.images = new Map();
   }
   async prepare() {
-    const text = [this.d.wish, this.d.quote, this.d.tier.name, this.d.nick, this.d.place?.region].join('') + '「」敬上第名';
+    const text = [this.d.wish, this.d.quote, this.d.tier.name, this.d.nick, this.d.place?.region].join('') + '「」第名';
     await Promise.allSettled([
       document.fonts.load(`40px 'Titan One'`),
       document.fonts.load(`900 40px 'Chiron GoRound TC'`, text),
@@ -159,14 +159,11 @@ export class Story {
     rows.forEach((r, i) => lettering(g, r, W / 2, y0 + i * size * 1.25, size, { fill: C.white, depth: 0.05 }));
     if (this.d.wish && this.d.nick && this.kind !== 'practice') {
       const end = Math.min(W - 90, W / 2 + Math.max(...rows.map((q) => g.measureText(q).width)) / 2);
-      lettering(
-        g,
-        this.d.by ? `by ${this.d.nick}` : this.d.lang === 'en' ? `From ${this.d.nick}` : `${this.d.nick} 敬上`,
-        end,
-        y0 + (rows.length - 1) * size * 1.25 + size * 0.62 + 34,
-        42,
-        { fill: C.yellow, align: 'right', depth: 0.05 },
-      );
+      lettering(g, `by ${this.d.nick}`, end, y0 + (rows.length - 1) * size * 1.25 + size * 0.62 + 34, 42, {
+        fill: C.yellow,
+        align: 'right',
+        depth: 0.05,
+      });
     }
     return c;
   }

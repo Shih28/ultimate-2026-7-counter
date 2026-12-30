@@ -7,9 +7,6 @@ import { Story } from './story.js';
 import { $, el, mobile, S } from './state.js';
 import { show, fit, room } from './view.js';
 import { iAmKing, storyReady } from './post.js';
-import { testing } from './testmode.js';
-
-const fresh = testing; // the place on the story and "by name" wait for approval: only test mode shows them
 
 // ------------------------------------------------------------ story
 let madeAt = 0;
@@ -60,8 +57,7 @@ export async function makeStory() {
     nick: S.last.mode === 'camera' ? S.nick : '',
     frames: S.last.frames,
     count: S.last.count,
-    by: fresh,
-    place: fresh && S.last.live && S.post?.place ? { region: regionName(S.post.region), n: S.post.place } : null,
+    place: S.last.live && S.post?.place ? { region: regionName(S.post.region), n: S.post.place } : null,
     tier: { name, color: S.last.tier.color },
     quote,
     wish: S.last.live ? $('wish').value.trim() : '',

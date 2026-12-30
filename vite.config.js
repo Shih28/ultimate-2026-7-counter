@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
     define: { __ARTIFACT__: JSON.stringify(artifact) },
     build: {
       target: 'es2022',
+      assetsDir: 'files',
       outDir: artifact ? 'dist-artifact' : 'dist',
       rollupOptions: artifact ? {} : { input: ['index.html', 'boss.html'] },
       assetsInlineLimit: artifact ? 1e6 : 0,

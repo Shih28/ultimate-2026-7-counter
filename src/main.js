@@ -309,6 +309,7 @@ document.body.classList.add('gated');
 paintWall();
 words();
 requestAnimationFrame(tick);
+document.documentElement.dataset.ready = '1'; // for public/boot.js
 setInterval(() => {
   if (!document.hidden) sync();
 }, 60 * 60000); // each one counts against the free plan's daily requests
